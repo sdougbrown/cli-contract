@@ -38,3 +38,28 @@ test("milliseconds require integers", async () => {
   assert.equal(await app.run(["run", "--wait=1500"]), 0);
   assert.equal(await app.run(["run", "--wait=1.5s"]), 2);
 });
+test("attached shorthand value takes precedence over long flag", async () => {
+  let actual;
+  const app = defineApp({
+    name: "demo",
+    commands: {
+      run: {
+        short: "run",
+        flags: {
+          agent: { kind: "string", usage: "agent", default: "" },
+          address: {
+            short: "a",
+            kind: "string",
+            usage: "address",
+            default: "",
+          },
+        },
+        handle: (inv) => {
+          actual = inv.values.address;
+        },
+      },
+    },
+  });
+  assert.equal(await app.run(["run", "-agent"]), 0);
+  assert.equal(actual, "gent");
+});

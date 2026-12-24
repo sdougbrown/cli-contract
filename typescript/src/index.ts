@@ -121,11 +121,17 @@ function flag(
   const aliases = new Map(Object.entries(flags).map(([k, f]) => [f.short, k]));
   const keys: string[] = [];
   const unknown = () => new UsageError(`unknown flag ${token}`);
+  function shorthand() {
+    for (const letter of name) {
+      const key = aliases.get(letter);
+      if (!key) return false;
+      if (flags[key].kind !== "bool") return true;
+    }
+    return true;
+  }
   if (
     token.startsWith("--") ||
-    (name.length > 1 &&
-      Object.hasOwn(flags, name) &&
-      ![...name].every((c) => aliases.has(c)))
+    (name.length > 1 && Object.hasOwn(flags, name) && !shorthand())
   )
     keys.push(name);
   else
