@@ -29,19 +29,19 @@ priv fn render_flags(flags: std.json.Value) -> std.json.Value fails { Error } {
             }
             value.clone()
         } else if kind == "string" || kind == "duration" {
-            let .Some(raw) = umpire.value_as_str(value) else { fail Error { message: "expected string for $key" } }
+            let .Some(raw) = value.as_str() else { fail Error { message: "expected string for $key" } }
             typed(kind, raw)?
         } else if kind == "bool" && value.is_bool() { value.clone() }
         else if kind == "duration_ms" || kind == "integer" { typed(kind, value.encode())? }
         else { fail Error { message: "invalid kind or default for $key" } }
         let fields = properties(def, ["default"])
         fields.push(("default", normalized))
-        result.push(key, umpire.make_object(fields))
+        result.push(key, object(fields))
     }
     result.finish()
 }
 
-priv fn render_commands(commands: std.json.Value, inherited: std.json.Value, common: std.json.Value) -> std.json.Value fails { Error } {
+priv fn render_commands(commands: std.json.Value, inherited: std.json.Value, common: std.json.Value) -> std.json.Value needs { std.sys.Random } fails { Error } {
     let out = std.json.object()
     let all = entries(commands)
     if all.is_empty() { fail Error { message: "expected commands" } }
@@ -101,12 +101,12 @@ priv fn render_commands(commands: std.json.Value, inherited: std.json.Value, com
             }
             props.push(("subcommands", render_commands(get(cmd, "subcommands"), flags, common)?))
         }
-        out.push(name, umpire.make_object(props))
+        out.push(name, object(props))
     }
     out.finish()
 }
 
-pub fn App.new(declaration: std.json.Value) -> App fails { Error } {
+pub fn App.new(declaration: std.json.Value) -> App needs { std.sys.Random } fails { Error } {
     let props = properties(declaration, ["schema", "commands", "signals", "common_flags"])
     props.push(("schema", .Str { value: "cli-contract/cli-schema/v1" }))
     let common = render_flags(get(declaration, "common_flags"))?
@@ -118,18 +118,23 @@ pub fn App.new(declaration: std.json.Value) -> App fails { Error } {
         signals.push("SIGTERM", std.json.Value.from_i64(143))
         props.push(("signals", signals.finish()))
     }
-    App { document: umpire.make_object(props), bare_help: false }
+    let key = std.crypto.SipKey.random() catch {
+        std.os.Errno { .. } => fail Error { message: "unable to seed invocation maps" }
+    }
+    App { document: object(props), key, bare_help: false }
 }
 
-pub fn App.from_json(source: str) -> App fails { Error } {
+pub fn App.from_json(source: str) -> App needs { std.sys.Random } fails { Error } {
     let doc = std.json.Value.parse(source) ?? .Null
     App.new(doc)?
 }
 
 test "render required variadic" {
-    let .Ok(app) = try App.from_json(r#"{"name":"demo","commands":{"send":{"short":"send","positionals":[{"name":"X","required":true,"variadic":true}]}}}"#) else {
-        assert false
-        return
+    provide { std.sys.Random.Fixed } {
+        let .Ok(app) = try App.from_json(r#"{"name":"demo","commands":{"send":{"short":"send","positionals":[{"name":"X","required":true,"variadic":true}]}}}"#) else {
+            assert false
+            return
+        }
+        assert text(get(get(app.schema_document(), "commands"), "send"), "use") == "send <X>..."
     }
-    assert text(get(get(app.schema_document(), "commands"), "send"), "use") == "send <X>..."
 }

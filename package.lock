@@ -13,10 +13,11 @@ Lock {
       name: "umpire"
       url: "https://github.com/umpire-tools/umpire-blood.git"
       version: "0.0.1"
-      ref: "refs/tags/v0.0.1"
-      commit: "fc4c4ba3fe146cc6092e2a18805476bd33acb4ed"
-      hash: "blake3:62eb61d9fadf69f6e68d59225ef9eda813353282ff1a64d14daa51afd2d942ee"
+      ref: "refs/tags/v0.0.2"
+      commit: "1c571fb398de7a98cb9bdd9f6fe0859bc46b3a9d"
+      hash: "blake3:d6a660d3c2a676aa0c8b43a734386f4cc93cd6e7c8118811bf22c8b5b4d018d9"
       deps: ["regex"]
+      caps: [.Random]
     }
   ]
 }

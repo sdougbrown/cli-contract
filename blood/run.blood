@@ -3,8 +3,8 @@ namespace cli_contract
 pub struct Invocation {
     pub path: Vec<str>
     pub args: Vec<str>
-    pub values: std.OrderedMap<str, std.json.Value>
-    pub supplied: std.OrderedMap<str, std.json.Value>
+    pub values: std.SecureMap<str, std.json.Value>
+    pub supplied: std.SecureMap<str, std.json.Value>
     pub mode: str
 }
 
@@ -47,7 +47,7 @@ priv fn usage(app: App, cmd: std.json.Value, path: Vec<str>, children: std.json.
     line
 }
 
-priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> fails { Error } {
+priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> needs { std.sys.Random } fails { Error } {
     let cmd = app.document.clone()
     let children = get(cmd, "commands")
     let flags = get(cmd, "common_flags")
@@ -107,7 +107,7 @@ priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> f
             fail Error { message: "missing --$key" }
         }
     }
-    enforce(cmd, flags, inv)?
+    enforce(cmd, flags, inv, app.key)?
     for j in 0..all.len() {
         let key = all[j].0.clone()
         if inv.supplied.get_cloned(key).is_none() {
@@ -117,8 +117,8 @@ priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> f
     .None
 }
 
-pub fn App.run(app: App, argv: Vec<str>, handle: Invocation -> Output) -> Output {
-    let inv = Invocation { path: [], args: [], values: std.OrderedMap.new(), supplied: std.OrderedMap.new(), mode: "json" }
+pub fn App.run(app: App, argv: Vec<str>, handle: Invocation -> Output) -> Output needs { std.sys.Random } {
+    let inv = Invocation { path: [], args: [], values: std.SecureMap.with_key(app.key), supplied: std.SecureMap.with_key(app.key), mode: "json" }
     match (try dispatch(app, argv, mut inv)) {
         .Ok(.Some(line)) => Output { code: 0, stdout: line, stderr: "" },
         .Ok(.None) => handle(inv),

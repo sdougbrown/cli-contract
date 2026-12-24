@@ -11,6 +11,9 @@ make test-blood
 The [demo](../examples/blood/main.blood) imports `cli_contract` from the
 workspace. Its binary needs neither Go nor a schema file at runtime.
 `blood pkg fetch` restores the locked Umpire runtime and its regex dependency.
+Grant `cli_contract` `.Random` for the secure maps used by the SDK and Umpire,
+and `.Stdio` if you call `Output.write()`. `std.sys.Host` provides both.
+In tests, `provide { std.sys.Random.Fixed }` supplies deterministic randomness.
 
 ## Declare and run
 

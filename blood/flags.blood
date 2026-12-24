@@ -8,7 +8,7 @@ priv fn merge_flags(parent: std.json.Value, local: std.json.Value) -> std.json.V
             combined.push(inherited[i].clone())
         }
     }
-    umpire.make_object(combined)
+    object(combined)
 }
 
 priv fn short_name(flags: std.json.Value, letter: str) -> str {
@@ -84,7 +84,7 @@ priv fn flag(flags: std.json.Value, argv: Vec<str>, at: u64, mut inv: Invocation
         let value: std.json.Value = if kind == "repeat" {
             let prior = items(umpire.lookup_value(inv.values, key))
             prior.push(.Str { value: raw })
-            umpire.make_list(prior)
+            list(move prior)
         } else { typed(kind, raw)? }
         inv.supplied.insert(key.clone(), .Bool { value: true })
         inv.values.insert(key, value)
