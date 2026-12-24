@@ -1,7 +1,7 @@
 # cli-contract specification
 
 The language-neutral definition of what a CLI built with
-[`cli-contract`](../README.md) guarantees. The Go library is the reference
+[`cli-contract`](../GO.md) guarantees. The Go library is the reference
 implementation; this directory is the contract it is tested against.
 
 Version 1 is frozen against the behavior cli-contract v0.5.0 shipped, the
@@ -191,7 +191,13 @@ path the failure resolved to.
 2. Parse the fixture and validate `document` against the schema.
 3. Build the app the document describes, mapping each leaf path to a handler.
 4. For each case, run `argv` and compare the exit code and the stream classes.
-5. Fail on wording. Pass on class.
+5. Compare exact text only where a case specifies it. Check `json-matches`
+   against the handler's parsed invocation, not the original argv.
+
+The shared cases cover dispatch, output modes, signals, help, version and
+single-dash parsing. They also distinguish defaults from supplied values.
+Test declaration errors, rule evaluation, duration normalization and schema
+rendering in each SDK; passing the cases alone does not prove those behaviors.
 
 Signal cases need an in-process seam or a target that stays alive long enough
 to be signalled. The black-box checker has no signal support in v1: the

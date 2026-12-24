@@ -1,6 +1,12 @@
-.PHONY: test verify
+.PHONY: test verify vet test-go conformance conformance-go
 
-test:
+test: test-go
+conformance: conformance-go
+
+conformance-go:
+	go test . -run '^TestConformanceFixtures$$'
+
+test-go:
 	go test ./...
 
 verify: vet test

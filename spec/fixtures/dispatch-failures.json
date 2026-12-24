@@ -44,6 +44,16 @@
   },
   "cases": [
     {
+      "id": "integer-default",
+      "argv": ["fetch", "u"],
+      "expect": { "exit": 0, "stdout": { "class": "json-matches", "pointer": "/ints/depth", "equals": 3 }, "stderr": { "class": "empty" } }
+    },
+    {
+      "id": "explicit-default",
+      "argv": ["fetch", "--depth=3", "u"],
+      "expect": { "exit": 0, "stdout": { "class": "json-matches", "pointer": "/supplied/depth", "equals": true }, "stderr": { "class": "empty" } }
+    },
+    {
       "id": "unknown-command",
       "argv": ["nope"],
       "expect": { "exit": 2, "stdout": { "class": "json-value" }, "stderr": { "class": "non-empty" } }
