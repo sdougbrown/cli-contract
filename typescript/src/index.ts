@@ -47,6 +47,7 @@ export interface App {
   version?: string;
   commands: Record<string, Command>;
   common_flags?: Flags;
+  bareHelp?: boolean;
   handler_owned_signals?: boolean;
   exit_codes?: object;
   conditions?: object;
@@ -220,7 +221,13 @@ function validateAvailability(node: Node, conditions: object) {
 export function defineApp(app: App) {
   if (Object.hasOwn(app, "signals"))
     throw Error("signal codes are library-owned");
-  const { commands, common_flags = {}, conditions, ...metadata } = app;
+  const {
+    commands,
+    common_flags = {},
+    conditions,
+    bareHelp = false,
+    ...metadata
+  } = app;
   const root = build(
     app.name,
     { short: app.name, subcommands: commands, flags: common_flags },
@@ -298,6 +305,8 @@ export function defineApp(app: App) {
       }
       const cmd = node.command,
         ps = cmd.positionals ?? [];
+      if (node === root && !topic && !bareHelp)
+        throw new UsageError("missing subcommand");
       if (topic || (node === root && !inv.args.length)) {
         console.log(
           "Usage:",

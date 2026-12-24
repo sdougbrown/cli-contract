@@ -65,14 +65,27 @@ test("a common required flag needs explicit input even at its default", async (t
   assert.match(errors.mock.calls[0].arguments[0], /missing --profile/);
   assert.equal(await app.run(["run", "--profile", "main"]), 0);
 });
-test("bare root shows help", async (t) => {
+test("bare root help is opt-in and does not change the document", async (t) => {
   const log = t.mock.method(console, "log", () => {});
-  const app = defineApp({
+  const err = t.mock.method(console, "error", () => {});
+  const options = {
     name: "demo",
     commands: { run: { short: "run", handle: () => true } },
-  });
-  assert.equal(await app.run([]), 0);
-  assert.equal(log.mock.calls[0].arguments.join(" "), "Usage: demo");
+  };
+  const app = defineApp(options);
+  assert.equal(await app.run([]), 2);
+  assert.match(err.mock.calls[0].arguments[0], /missing subcommand/);
+  const optedIn = defineApp({ ...options, bareHelp: true });
+  assert.deepEqual(optedIn.schemaDocument(), app.schemaDocument());
+  for (const [target, argv] of [
+    [optedIn, []],
+    [app, ["help"]],
+    [app, ["--help"]],
+  ]) {
+    log.mock.resetCalls();
+    assert.equal(await target.run(argv), 0);
+    assert.equal(log.mock.calls[0].arguments.join(" "), "Usage: demo");
+  }
 });
 test("duration uses fractional seconds after minutes", async () => {
   for (const [raw, canonical] of [
