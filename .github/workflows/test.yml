@@ -6,6 +6,15 @@ on:
     branches: [main]
 
 jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: make test-release
+
   blood:
     runs-on: ubuntu-latest
     steps:
@@ -13,11 +22,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Install Blood
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh -o "$RUNNER_TEMP/install-blood.sh"
-          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.22
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-blood
       - run: make test-blood
 
   typescript:

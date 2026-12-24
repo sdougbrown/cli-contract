@@ -1,0 +1,12 @@
+name: Set up Blood
+description: Install the Blood toolchain used for tests and release verification
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BLOOD_VERSION: '0.0.22'
+      run: |
+        curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v${BLOOD_VERSION}/tools/install/install.sh" -o "$RUNNER_TEMP/install-blood.sh"
+        sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
