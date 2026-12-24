@@ -57,7 +57,7 @@ priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> n
         let arg = argv[i].clone()
         if !topic && inv.path.is_empty() && arg == "help" {
             topic = true
-        } else if arg == "--help" || arg == "-help" || arg == "-h" {
+        } else if (arg == "--help" || arg == "-help" || arg == "-h") && umpire.value_get(flags, "help").is_none() {
             topic = true
             break
         } else if arg == "--version" && inv.path.is_empty() && !text(cmd, "version").is_empty() {
@@ -69,6 +69,10 @@ priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> n
             break
         } else if arg.starts_with("-") && arg != "-" {
             i = flag(flags, argv, i, mut inv)?
+            if umpire.lookup_value(inv.values, "help").as_bool() ?? false {
+                topic = true
+                break
+            }
             continue
         } else if !entries(children).is_empty() || topic {
             let .Some(child) = umpire.value_get(children, arg) else {

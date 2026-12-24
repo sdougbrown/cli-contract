@@ -53,7 +53,8 @@ priv fn render_commands(commands: std.json.Value, inherited: std.json.Value, com
         let local = render_flags(get(cmd, "flags"))?
         let flags = merge_flags(inherited, local)
         let surface = entries(flags)
-        let seen: Vec<str> = ["h"]
+        let seen: Vec<str> = []
+        if umpire.value_get(flags, "help").is_none() { seen.push("h") }
         for k in 0..surface.len() {
             let key = surface[k].0.clone()
             let short = text(surface[k].1, "short")
