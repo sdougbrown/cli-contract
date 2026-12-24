@@ -153,7 +153,20 @@ def test_rule_priority(capsys):
     rules.append(
         dict(type="requires", when=dict(op="absent", field="b"), reason="global")
     )
-    for selected, reason in [(rules, "global"), (rules[:2], "reject a")]:
+    disables = dict(
+        type="disables",
+        targets=["b"],
+        when=dict(op="present", field="b"),
+        reason="disable b",
+    )
+    composite = dict(type="anyOf", rules=[rules[0]])
+    for selected, reason in [
+        (rules, "global"),
+        (rules[:2], "reject a"),
+        ([disables, rules[1]], "reject a"),
+        ([composite, rules[1]], "reject a"),
+        ([composite], "reject b"),
+    ]:
         app = App("demo", {"run": leaf(flags=flags, input_rules=selected)})
         assert app.run(["run", "--b", "--a"]) == 2
         assert reason in capsys.readouterr().err

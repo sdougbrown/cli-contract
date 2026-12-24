@@ -129,25 +129,36 @@ def matches(expr, values):
     raise ValueError(f"unsupported field operator: {op}")
 
 
-def satisfied(rule, values):
+def violations(rule, values):
     kind = rule["type"]
-    if kind == "anyOf":
-        return any(satisfied(r, values) for r in rule["rules"])
-    if kind == "eitherOf":
-        return (
-            sum(
-                all(satisfied(r, values) for r in branch)
-                for branch in rule["branches"].values()
-            )
-            == 1
+    reason = rule.get("reason")
+    if kind in ("anyOf", "eitherOf"):
+        groups = (
+            [[r] for r in rule["rules"]]
+            if kind == "anyOf"
+            else rule["branches"].values()
         )
-    if kind == "disables":
-        return not (
-            matches(rule["when"], values) and values.keys() & set(rule["targets"])
-        )
-    return ("field" in rule and rule["field"] not in values) or matches(
+        passed = 0
+        failures = {}
+        for group in groups:
+            valid = True
+            for child in group:
+                for key, message in violations(child, values):
+                    valid = False
+                    failures.setdefault(key, reason or message)
+            passed += valid
+        if passed == 0:
+            yield from failures.items()
+        elif kind == "eitherOf" and passed > 1:
+            yield next(iter(groups))[0].get("field"), reason or "invalid input"
+    elif kind == "disables":
+        if matches(rule["when"], values):
+            for key in values.keys() & set(rule["targets"]):
+                yield key, reason or "invalid input"
+    elif ("field" not in rule or rule["field"] in values) and not matches(
         rule["when"], values
-    )
+    ):
+        yield rule.get("field"), reason or "invalid input"
 
 
 def validate_rules(rules, *, flags=None, conditions=None):

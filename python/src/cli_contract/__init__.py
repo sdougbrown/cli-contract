@@ -8,7 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Callable
 from jsonschema import Draft7Validator
-from .values import UsageError, parse, satisfied, validate_rules, milliseconds, integer
+from .values import UsageError, parse, violations, validate_rules, milliseconds, integer
 
 _schema = files(__package__).joinpath("schema.json")
 if not _schema.is_file() and Path(__file__).parents[1].name == "src":
@@ -206,10 +206,8 @@ def _dispatch(root, version, argv, inv, stdout):
             raise UsageError(f"missing --{name}")
     failures = {}
     for rule in cmd.input_rules:
-        if not satisfied(rule, inv.values):
-            failures.setdefault(
-                rule.get("field"), rule.get("reason") or "invalid input"
-            )
+        for key, message in violations(rule, inv.values):
+            failures.setdefault(key, message)
     if failures:
         for key in (None, *root.flags, *cmd.flags, *flags):
             if key in failures:
