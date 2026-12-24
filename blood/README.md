@@ -22,7 +22,7 @@ Package {
         name: "cli_contract"
         source: .Git {
             url: "https://github.com/sdougbrown/cli-contract.git"
-            rev: "3956930da491917f19ed07145b845b3f4d1de568"
+            tag: "blood/v0.1.0"
             path: "blood"
         }
         caps: [.Random, .Stdio]
