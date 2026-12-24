@@ -307,8 +307,12 @@ class App:
             cmd = cmd.subcommands[name]
         code, value = adapter(result, error)
         mode = (cmd.output or {}).get("mode", "json")
-        if mode == "json":
-            print(json.dumps(value, allow_nan=False), file=stdout)
-        elif mode == "raw":
-            print(str(error) if error else value, end="", file=stdout)
+        try:
+            if mode == "json":
+                print(json.dumps(value, allow_nan=False), file=stdout)
+            elif mode == "raw":
+                print(str(error) if error else value, end="", file=stdout)
+        except (TypeError, ValueError, OSError, RecursionError) as exc:
+            print(f"cannot write {mode.upper()} output: {exc}", file=stderr)
+            return 1
         return code

@@ -106,12 +106,17 @@ def matches(expr, values):
         return bool(value)
     if op == "falsy":
         return not value
+
+    def equal(candidate):
+        return (
+            isinstance(value, bool) == isinstance(candidate, bool)
+            and value == candidate
+        )
+
     if op == "eq":
-        return value == expr["value"]
-    if op == "in":
-        return value in expr["values"]
-    if op == "notIn":
-        return value not in expr["values"]
+        return equal(expr["value"])
+    if op in ("in", "notIn"):
+        return any(map(equal, expr["values"])) == (op == "in")
     raise ValueError(f"unsupported field operator: {op}")
 
 

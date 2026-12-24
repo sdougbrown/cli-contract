@@ -1,3 +1,4 @@
+import json
 import pytest
 from cli_contract import App, Command
 
@@ -58,7 +59,37 @@ def test_shorthand_precedes_long_flag(capsys):
         {"run": Command(short="run", flags=flags, handle=lambda inv: inv.supplied)},
     )
     assert app.run(["run", "-vb"]) == 0
-    assert "verbose" in capsys.readouterr().out
+    assert json.loads(capsys.readouterr().out) == {"verbose": True, "brief": True}
+
+
+@pytest.mark.parametrize("op,expected", [("eq", 2), ("in", 2), ("notIn", 0)])
+@pytest.mark.parametrize(
+    "kind,raw,other",
+    [("bool", "true", 1), ("bool", "false", 0), ("integer", "1", True)],
+)
+def test_bool_is_not_number(op, expected, kind, raw, other):
+    when = dict(
+        op=op, field="x", **({"value": other} if op == "eq" else {"values": [other]})
+    )
+    command = Command(
+        short="run",
+        flags={"x": dict(kind=kind, usage="x", default=False if kind == "bool" else 0)},
+        input_rules=[dict(type="requires", when=when)],
+        handle=lambda inv: inv.values["x"],
+    )
+    assert App("demo", {"run": command}).run(["run", "--x=" + raw]) == expected
+
+
+def test_bare_zero_duration():
+    assert wait("duration", "0s").run(["run", "--wait", "0"]) == 0
+
+
+@pytest.mark.parametrize("value", [float("nan"), {1}])
+def test_invalid_json_output(value, capsys):
+    app = App("demo", {"run": Command(short="run", handle=lambda inv: value)})
+    assert app.run(["run"]) == 1
+    out, err = capsys.readouterr()
+    assert not out and "JSON" in err
 
 
 def test_noncanonical_comparison():
