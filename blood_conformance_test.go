@@ -56,6 +56,7 @@ func TestBloodConformance(t *testing.T) {
 		}
 		for _, c := range f.Cases {
 			t.Run(c.ID, func(t *testing.T) {
+				c.signal(t)
 				code, out, diag := run(t, c.Signal, c.Argv...)
 				if code != c.Expect.Exit {
 					t.Fatalf("exit %d want %d: %s %s", code, c.Expect.Exit, out, diag)

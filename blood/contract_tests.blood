@@ -48,6 +48,17 @@ test "declared help leaves h available to the application" {
     }
 }
 
+test "last declared boolean help value wins" {
+    provide { std.sys.Random.Fixed } {
+        let .Ok(app) = try App.from_json(r#"{"name":"tool","commands":{"go":{"short":"go","flags":{"help":{"kind":"bool","usage":"help","default":false}}}}}"#) else {
+            assert false
+            return
+        }
+        assert app.run(["go", "--help=true"], result).stdout.starts_with("Usage:")
+        assert app.run(["go", "--help=true", "--help=false"], result).stdout == "null\n"
+    }
+}
+
 test "invalid flag defaults fail before dispatch" {
     provide { std.sys.Random.Fixed } {
         assert (try App.from_json(r#"{"commands":{"run":{"short":"run","flags":{"n":{"kind":"duration_ms","default":9223372036855,"usage":"time"}}}}}"#)).is_err()

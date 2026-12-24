@@ -69,10 +69,6 @@ priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> n
             break
         } else if arg.starts_with("-") && arg != "-" {
             i = flag(flags, argv, i, mut inv)?
-            if umpire.lookup_value(inv.values, "help").as_bool() ?? false {
-                topic = true
-                break
-            }
             continue
         } else if !entries(children).is_empty() || topic {
             let .Some(child) = umpire.value_get(children, arg) else {
@@ -92,7 +88,8 @@ priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> n
         }
         i += 1
     }
-    if topic || (app.bare_help && inv.path.is_empty()) {
+    let requested = umpire.lookup_value(inv.values, "help").as_bool() ?? false
+    if topic || requested || (app.bare_help && inv.path.is_empty()) {
         return .Some(usage(app, cmd, inv.path, children, flags))
     }
     if inv.path.is_empty() { fail Error { message: "missing subcommand" } }
