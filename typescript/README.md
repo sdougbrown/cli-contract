@@ -1,8 +1,17 @@
-# cli-contract for Node.js
+# cli-contract for TypeScript and Node.js
 
-Use Node 22 or newer. From the repository root run `npm ci --prefix typescript`
-then `make test-typescript`. Try `examples/typescript/demo.mjs schema`.
-Run `npm pack` in this directory to build the ESM package and its types.
+## Installation
+
+Use Node.js 22 or newer. Install from [npm](https://www.npmjs.com/package/cli-contract):
+
+```sh
+npm install cli-contract
+```
+
+## Quick start
+
+The package exports ES modules and includes TypeScript declarations. Save this
+example as `demo.mjs` to run it directly with Node.js.
 
 ```ts
 import { defineApp } from 'cli-contract';
@@ -20,6 +29,11 @@ const app = defineApp({
 process.exitCode = await app.run();
 ```
 
+Run `node demo.mjs echo hello world` to print `["hello","world"]`.
+Run `node demo.mjs --help` to list commands.
+
+## Usage
+
 Use v1 names for flags and rules. `app.schemaDocument()` returns the derived
 document. Handlers receive `path`, `args`, `values` (including defaults) and
 `supplied` (only explicit flags). Return a JSON value, text for raw output or
@@ -32,3 +46,9 @@ choice does not change the schema or explicit help requests.
 
 Node's default SIGINT and SIGTERM behavior applies. If you register your own
 listeners, declare `handler_owned_signals: true`.
+
+## Development
+
+From the repository root, run `npm ci --prefix typescript`, then
+`make test-typescript`. Try `examples/typescript/demo.mjs schema`.
+Run `npm pack` in `typescript/` to build the package and its types.

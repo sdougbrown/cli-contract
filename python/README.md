@@ -1,11 +1,18 @@
 # cli-contract for Python
 
-From the repository root run `python -m pip install './python[test]'` in a
-virtual environment, then `make test-python`. Run `examples/python/demo --help`.
+## Installation
 
-To test the release artifacts, install `build` and run `python -m build python`.
-This creates a source archive in `python/dist/` and builds the wheel from that
-archive, without relying on the rest of the checkout.
+Use Python 3.11 or newer. In your virtual environment, install from [PyPI](https://pypi.org/project/cli-contract/):
+
+```sh
+python -m pip install cli-contract
+```
+
+For a uv project, run `uv add cli-contract` instead.
+
+## Quick start
+
+Save this as `demo.py`. The import name uses an underscore.
 
 ```python
 from cli_contract import App, Command
@@ -17,6 +24,11 @@ app = App('demo', commands={
 raise SystemExit(app.run())
 ```
 
+Run `python demo.py echo hello world` to print `["hello", "world"]`.
+Run `python demo.py --help` to list commands.
+
+## Usage
+
 Without a subcommand, the default adapter reports a usage error (exit 2).
 Set `bare_help=True` on `App` to print root help instead (exit 0). This choice
 does not change the schema or explicit help requests.
@@ -27,3 +39,10 @@ schema. Handlers receive `path`, `args`, `values` (including defaults) and
 or nothing for none. An optional `adapter(result, error)` returns a pair of
 exit code and output value. Run on the main thread; set `handler_owned_signals`
 to manage signals yourself.
+
+## Development
+
+From the repository root, run `python -m pip install './python[test]'` in a
+virtual environment, then `make test-python`. Try `examples/python/demo schema`.
+To build a wheel from the source archive, install `build` and run
+`python -m build python`. Both artifacts go in `python/dist/`.
