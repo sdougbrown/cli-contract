@@ -298,6 +298,11 @@ func forEachFixture(t *testing.T, run func(*testing.T, conformanceFixture)) {
 			if err := validateDocument(t, fixture.Document); err != nil {
 				t.Fatalf("fixture document does not satisfy the spec:\n%v", err)
 			}
+			for _, c := range fixture.Cases {
+				if _, ok := signalByName(c.Signal); c.Signal != "" && !ok {
+					t.Fatalf("case %q names an unknown signal %q: the runner maps only SIGINT and SIGTERM", c.ID, c.Signal)
+				}
+			}
 			run(t, fixture)
 		})
 	}
@@ -308,10 +313,7 @@ func forEachFixture(t *testing.T, run func(*testing.T, conformanceFixture)) {
 func runConformanceCase(t *testing.T, app *App, modes map[string]OutputMode, c conformanceCase) {
 	t.Helper()
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	signal, ok := signalByName(c.Signal)
-	if c.Signal != "" && !ok {
-		t.Fatalf("case %q names an unknown signal %q: the runner maps only SIGINT and SIGTERM", c.ID, c.Signal)
-	}
+	signal, _ := signalByName(c.Signal)
 	adapter := &conformanceAdapter{modes: modes, signal: signal}
 
 	code := Run(app, adapter, c.Argv, stdout, stderr)
