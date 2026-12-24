@@ -1,0 +1,156 @@
+import re
+
+
+class UsageError(ValueError):
+    pass
+
+
+UNITS = {
+    "ns": 1,
+    "us": 1000,
+    "µs": 1000,
+    "μs": 1000,
+    "ms": 10**6,
+    "s": 10**9,
+    "m": 60 * 10**9,
+    "h": 3600 * 10**9,
+}
+PART = re.compile(r"([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h)")
+
+
+def duration(value):
+    sign = "-" if value.startswith("-") else ""
+    rest = value[1:] if value.startswith(("+", "-")) else value
+    if rest == "0":
+        return "0s"
+    if not rest:
+        raise UsageError("empty duration")
+    ns = 0
+    while rest:
+        match = PART.match(rest)
+        if not match:
+            raise UsageError(f"invalid duration: {value}")
+        amount, unit = match.groups()
+        whole, _, fraction = amount.partition(".")
+        digits = (whole or "0") + fraction
+        if len(digits) > 1000:
+            raise UsageError("duration too long")
+        ns += int(digits) * UNITS[unit] // 10 ** len(fraction)
+        rest = rest[match.end() :]
+    if ns > 2**63 - (not sign):
+        raise UsageError("duration overflow")
+    if not ns:
+        return "0s"
+    if ns >= 10**9:
+        hours, ns = divmod(ns, UNITS["h"])
+        minutes, ns = divmod(ns, UNITS["m"])
+        if hours:
+            sign += f"{hours}h"
+        if hours or minutes:
+            sign += f"{minutes}m"
+        unit = "s"
+    else:
+        unit = "ms" if ns >= 10**6 else "µs" if ns >= 1000 else "ns"
+    whole, fraction = divmod(ns, UNITS[unit])
+    tail = (
+        "." + str(fraction).zfill(len(str(UNITS[unit])) - 1).rstrip("0")
+        if fraction
+        else ""
+    )
+    return f"{sign}{whole}{tail}{unit}"
+
+
+def parse(kind, value):
+    if kind == "duration":
+        return duration(value)
+    if kind == "bool":
+        if value in ("1", "t", "T", "true", "True", "TRUE"):
+            return True
+        if value in ("0", "f", "F", "false", "False", "FALSE"):
+            return False
+    elif kind in ("integer", "duration_ms"):
+        if re.fullmatch("[+-]?[0-9]+", value) and len(value) < 1000:
+            number = int(value)
+            if -(2**63) <= number < 2**63:
+                return number
+    else:
+        return value
+    raise UsageError(f"invalid {kind}: {value}")
+
+
+def matches(expr, values):
+    op = expr["op"]
+    if op == "not":
+        return not matches(expr["expr"], values)
+    if op in ("and", "or"):
+        return (all if op == "and" else any)(matches(e, values) for e in expr["exprs"])
+    name = expr["field"]
+    value = values.get(name)
+    if op == "present":
+        return name in values
+    if op == "absent":
+        return name not in values
+    if op == "truthy":
+        return bool(value)
+    if op == "falsy":
+        return not value
+    if op == "eq":
+        return value == expr["value"]
+    if op == "in":
+        return value in expr["values"]
+    if op == "notIn":
+        return value not in expr["values"]
+    raise ValueError(f"unsupported field operator: {op}")
+
+
+def satisfied(rule, values):
+    kind = rule["type"]
+    if kind == "anyOf":
+        return any(satisfied(r, values) for r in rule["rules"])
+    if kind == "eitherOf":
+        return (
+            sum(
+                all(satisfied(r, values) for r in branch)
+                for branch in rule["branches"].values()
+            )
+            == 1
+        )
+    if kind == "disables":
+        return not (
+            matches(rule["when"], values) and values.keys() & set(rule["targets"])
+        )
+    return ("field" in rule and rule["field"] not in values) or matches(
+        rule["when"], values
+    )
+
+
+def validate_rules(rules, flags):
+    def check(expr):
+        op = expr["op"]
+        if op == "not":
+            return check(expr["expr"])
+        if op in ("and", "or"):
+            for child in expr["exprs"]:
+                check(child)
+            return
+        if op.startswith("cond") or expr.get("field") not in flags:
+            raise ValueError("invalid input expression")
+        if op in ("eq", "in", "notIn"):
+            comparisons = [expr["value"]] if op == "eq" else expr["values"]
+            if flags[expr["field"]]["kind"] == "duration_ms" and any(
+                type(v) != int for v in comparisons
+            ):
+                raise ValueError("expected whole milliseconds")
+
+    for rule in rules:
+        for name in [
+            *rule.get("targets", []),
+            *([rule["field"]] if "field" in rule else []),
+        ]:
+            if name not in flags:
+                raise ValueError(f"unknown flag {name}")
+        if "when" in rule:
+            check(rule["when"])
+        validate_rules(rule.get("rules", []), flags)
+        for branch in rule.get("branches", {}).values():
+            validate_rules(branch, flags)

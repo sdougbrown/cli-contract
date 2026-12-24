@@ -10,6 +10,9 @@ uses that schema to describe commands as typed tool calls.
   Import `github.com/sdougbrown/cli-contract`. The module stays at the root
   so existing imports and `vX.Y.Z` tags keep working.
 
+- [Python](python/) — install `./python[test]` in a virtual environment
+  before running `make test-python`.
+
 ## Compatibility
 
 The [v1 specification](spec/) defines observable behavior, not the parser,

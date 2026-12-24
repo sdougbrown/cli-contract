@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+from cli_contract import App, Command
+
+app = App(
+    "demo",
+    version="1.0",
+    commands={
+        "schema": Command(
+            short="Describe demo", handle=lambda _: app.schema_document()
+        ),
+        "echo": Command(
+            short="Echo a word",
+            positionals=[{"name": "WORD", "required": True}],
+            handle=lambda inv: inv.args,
+        ),
+    },
+)
+raise SystemExit(app.run())

@@ -1,0 +1,276 @@
+from __future__ import annotations
+import json
+import sys
+import signal
+from copy import deepcopy
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+from jsonschema import Draft7Validator
+from .values import UsageError, parse, satisfied, validate_rules
+
+_validator = Draft7Validator(
+    json.loads(Path(__file__).with_name("schema.json").read_text())
+)
+
+
+@dataclass
+class Invocation:
+    path: list[str] = field(default_factory=list)
+    args: list[str] = field(default_factory=list)
+    values: dict = field(default_factory=dict)
+    supplied: dict[str, bool] = field(default_factory=dict)
+
+
+@dataclass(kw_only=True)
+class Command:
+    short: str
+    handle: Callable[[Invocation], object] | None = None
+    long: str = ""
+    flags: dict = field(default_factory=dict)
+    positionals: list = field(default_factory=list)
+    no_interspersed: bool = False
+    input_rules: list = field(default_factory=list)
+    availability: list = field(default_factory=list)
+    subcommands: dict[str, Command] = field(default_factory=dict)
+    output: dict | None = None
+
+    def document(self, name, inherited):
+        if bool(self.subcommands) == (self.handle is not None) or (
+            self.subcommands and self.positionals
+        ):
+            raise ValueError("choose a handler or subcommands")
+        if self.flags.keys() & inherited.keys():
+            raise ValueError("duplicate flag")
+        flags = inherited | self.flags
+        shorts = ["h"] + [f["short"] for f in flags.values() if "short" in f]
+        if len(set(shorts)) != len(shorts) or "help" in flags:
+            raise ValueError("duplicate shorthand or reserved help flag")
+        for f in flags.values():
+            if f["kind"] == "duration":
+                parse("duration", f["default"])
+        validate_rules(self.input_rules, flags)
+        use = [name]
+        optional = False
+        for i, p in enumerate(self.positionals):
+            if (p.get("variadic") and i < len(self.positionals) - 1) or (
+                optional and p.get("required")
+            ):
+                raise ValueError("invalid positional order")
+            optional = not p.get("required")
+            label = p["name"] + ("..." if p.get("variadic") else "")
+            use.append(f"[{label}]" if optional else f"<{label}>")
+        doc = dict(
+            short=self.short,
+            use=" ".join(use),
+            url_positional=len(self.positionals) == 1
+            and bool(self.positionals[0].get("required")),
+        )
+        for key, value in vars(self).items():
+            if key not in ("handle", "subcommands") and value:
+                doc[key] = value
+        if self.subcommands:
+            doc["subcommands"] = {
+                n: c.document(n, flags) for n, c in self.subcommands.items()
+            }
+        return doc
+
+
+def _flag(token, tokens, flags, inv):
+    name, sep, value = token.removeprefix("-").removeprefix("-").partition("=")
+    shorts = {f["short"]: n for n, f in flags.items() if "short" in f}
+    if token.startswith("--") or (len(name) > 1 and name in flags):
+        names = [name]
+    else:
+        names = []
+        for i, key in enumerate(name):
+            if key not in shorts:
+                raise UsageError(f"unknown flag {token}")
+            names.append(shorts[key])
+            if flags[names[-1]]["kind"] != "bool":
+                if name[i + 1 :]:
+                    value = name[i + 1 :] + sep + value
+                    sep = "="
+                break
+    if not names:
+        raise UsageError(f"unknown flag {token}")
+    for i, key in enumerate(names):
+        if key not in flags:
+            raise UsageError(f"unknown flag {token}")
+        kind = flags[key]["kind"]
+        raw = (
+            value
+            if sep and i == len(names) - 1
+            else "true"
+            if kind == "bool"
+            else next(tokens, None)
+        )
+        if raw is None:
+            raise UsageError(f"missing value for {key}")
+        parsed = parse(kind, raw)
+        if kind == "repeat":
+            parsed = [*inv.values.get(key, []), parsed]
+        inv.values[key] = parsed
+        inv.supplied[key] = True
+
+
+def _dispatch(root, version, argv, inv):
+    cmd = root
+    flags = root.flags.copy()
+    tokens = iter(argv)
+    topic = False
+    for token in tokens:
+        if topic:
+            if token not in cmd.subcommands:
+                raise UsageError("unknown help topic")
+        elif token in ("--help", "-h"):
+            topic = True
+            break
+        elif token == "--version" and version and cmd is root:
+            return None
+        elif token == "--":
+            inv.args.extend(tokens)
+            break
+        elif token.startswith("-") and token != "-":
+            _flag(token, tokens, flags, inv)
+            continue
+        elif token == "help" and cmd is root:
+            topic = True
+            continue
+        elif not cmd.subcommands:
+            inv.args.append(token)
+            if cmd.no_interspersed:
+                inv.args.extend(tokens)
+                break
+            continue
+        elif token not in cmd.subcommands:
+            raise UsageError(f"unknown command {token}")
+        inv.path.append(token)
+        cmd = cmd.subcommands[token]
+        flags.update(cmd.flags)
+    if topic or (cmd is root and not inv.args):
+        lines = [
+            cmd.long or cmd.short,
+            *[f"{n}  {c.short}" for n, c in cmd.subcommands.items()],
+            *[f"--{n}  {f['usage']}" for n, f in flags.items()],
+        ]
+        print("Usage:", root.short, *inv.path, *(p["name"] for p in cmd.positionals))
+        print("\n".join(lines))
+        return 0
+    if cmd.subcommands:
+        raise UsageError("requires a subcommand: " + ", ".join(cmd.subcommands))
+    ps = cmd.positionals
+    if len(inv.args) < sum(bool(p.get("required")) for p in ps) or (
+        len(inv.args) > len(ps) and not (ps and ps[-1].get("variadic"))
+    ):
+        raise UsageError("wrong number of arguments")
+    for name, f in flags.items():
+        if f.get("required") and name not in inv.supplied:
+            raise UsageError(f"missing --{name}")
+    for rule in cmd.input_rules:
+        if not satisfied(rule, inv.values):
+            raise UsageError(rule.get("reason") or "invalid input")
+    for name, f in flags.items():
+        if name not in inv.values:
+            inv.values[name] = (
+                parse("duration", f["default"])
+                if f["kind"] == "duration"
+                else deepcopy(f["default"])
+            )
+    return cmd
+
+
+def _adapter(result, error):
+    if error is None:
+        return 0, result
+    return (2 if isinstance(error, UsageError) else 1), {"error": str(error)}
+
+
+class _Signal(BaseException):
+    pass
+
+
+def _interrupt(number, frame):
+    raise _Signal(128 + number)
+
+
+class App:
+    def __init__(
+        self,
+        name,
+        commands,
+        *,
+        version="",
+        common_flags=None,
+        handler_owned_signals=False,
+        **metadata,
+    ):
+        self._root = Command(
+            short=name,
+            subcommands=deepcopy(commands),
+            flags=deepcopy(common_flags or {}),
+        )
+        self._version = version
+        self._owned = handler_owned_signals
+        self._doc = dict(
+            metadata,
+            schema="cli-contract/cli-schema/v1",
+            name=name,
+            commands={
+                n: c.document(n, self._root.flags)
+                for n, c in self._root.subcommands.items()
+            },
+            common_flags=self._root.flags,
+        )
+        if version:
+            self._doc["version"] = version
+        if handler_owned_signals:
+            self._doc["handler_owned_signals"] = True
+        _validator.validate(self._doc)
+
+    def schema_document(self):
+        return deepcopy(self._doc)
+
+    def run(self, argv=None, *, adapter=_adapter):
+        previous = {}
+        try:
+            if not self._owned:
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    previous[sig] = signal.signal(sig, _interrupt)
+            return self._run(sys.argv[1:] if argv is None else argv, adapter)
+        except _Signal as sig:
+            return sig.args[0]
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+    def _run(self, argv, adapter):
+        inv = Invocation()
+        result = error = None
+        try:
+            cmd = _dispatch(self._root, self._version, argv, inv)
+            if cmd is None:
+                print(self._root.short, self._version)
+                return 0
+            if cmd == 0:
+                return 0
+            result = cmd.handle(inv)
+        except Exception as exc:
+            error = exc
+            path = " ".join(inv.path)
+            prefix = (
+                path + (" " if str(exc).startswith("requires a subcommand:") else ": ")
+                if path
+                else ""
+            )
+            print(prefix + str(exc), file=sys.stderr)
+        cmd = self._root
+        for name in inv.path:
+            cmd = cmd.subcommands[name]
+        code, value = adapter(result, error)
+        mode = (cmd.output or {}).get("mode", "json")
+        if mode == "json":
+            print(json.dumps(value, allow_nan=False))
+        elif mode == "raw":
+            print(str(error) if error else value, end="")
+        return code

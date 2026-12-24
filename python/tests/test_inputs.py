@@ -1,0 +1,45 @@
+import pytest
+from cli_contract import App, Command
+
+
+def wait(kind, value):
+    return App(
+        "demo",
+        {
+            "run": Command(
+                short="wait",
+                handle=lambda inv: inv.values["wait"],
+                flags={
+                    "wait": dict(
+                        kind=kind,
+                        usage="delay",
+                        default="0s" if kind == "duration" else 0,
+                    )
+                },
+                input_rules=[
+                    dict(
+                        type="requires",
+                        when=dict(op="eq", field="wait", value=value),
+                        reason="wrong delay",
+                    )
+                ],
+            )
+        },
+    )
+
+
+def test_rule_before_defaults(capsys):
+    app = wait("duration", "1m30s")
+    assert app.run(["run"]) == 2
+    assert "wrong delay" in capsys.readouterr().err
+    assert app.run(["run", "--wait", "90s"]) == 0
+    assert capsys.readouterr().out == '"1m30s"\n'
+    assert app.run(["run", "--wait", "invalid"]) == 2
+
+
+def test_milliseconds():
+    with pytest.raises(ValueError):
+        wait("duration_ms", 1.5)
+    app = wait("duration_ms", 1500)
+    assert app.run(["run", "--wait=1500"]) == 0
+    assert app.run(["run", "--wait=1.5s"]) == 2
