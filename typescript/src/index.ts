@@ -1,5 +1,5 @@
 import { Ajv } from "ajv";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   compile,
   validateDependencies,
@@ -11,8 +11,14 @@ import {
   type Value,
 } from "./values.js";
 export { UsageError, type Flag, type InputRule } from "./values.js";
+const packaged = new URL("./schema.json", import.meta.url);
+const schemaPath =
+  !existsSync(packaged) &&
+  existsSync(new URL("../src/index.ts", import.meta.url))
+    ? new URL("../../spec/cli-contract.schema.json", import.meta.url)
+    : packaged;
 const validate = new Ajv({ strict: false }).compile(
-  JSON.parse(readFileSync(new URL("./schema.json", import.meta.url), "utf8")),
+  JSON.parse(readFileSync(schemaPath, "utf8")),
 );
 export interface Invocation {
   path: string[];

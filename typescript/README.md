@@ -25,5 +25,7 @@ document. Handlers receive `path`, `args`, `values` (including defaults) and
 `supplied` (only explicit flags). Return a JSON value, text for raw output or
 nothing for none. `run(argv, adapter)` accepts a function mapping the result
 and optional error to `{code, value}`. Integers must be safe JS integers.
+Running without arguments prints root help and exits 0. This SDK choice is not
+part of the v1 document (CC-03).
 Node's default SIGINT and SIGTERM behavior applies. If you register your own
 listeners, declare `handler_owned_signals: true`.

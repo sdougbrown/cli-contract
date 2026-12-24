@@ -1,6 +1,89 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defineApp } from "../dist/index.js";
+test("disables rejects only a supplied target", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const flag = { kind: "string", usage: "input", default: "" };
+  const app = defineApp({
+    name: "demo",
+    commands: {
+      run: {
+        short: "run",
+        flags: { prompt: flag, "prompt-file": flag },
+        input_rules: [
+          {
+            type: "disables",
+            targets: ["prompt"],
+            when: { op: "present", field: "prompt-file" },
+            reason: "choose one input",
+          },
+        ],
+        handle: () => true,
+      },
+    },
+  });
+  assert.equal(await app.run(["run", "--prompt-file", "file"]), 0);
+  assert.equal(
+    await app.run(["run", "--prompt-file", "file", "--prompt", "hi"]),
+    2,
+  );
+  assert.match(errors.mock.calls[0].arguments[0], /choose one input/);
+});
+test("repeat replaces defaults then appends in order", async () => {
+  const seen = [];
+  const app = defineApp({
+    name: "demo",
+    commands: {
+      run: {
+        short: "run",
+        flags: {
+          tag: { kind: "repeat", short: "t", usage: "tag", default: ["base"] },
+        },
+        handle: (inv) => seen.push(inv.values.tag),
+      },
+    },
+  });
+  assert.equal(await app.run(["run", "--tag", "first", "-tsecond"]), 0);
+  assert.equal(await app.run(["run"]), 0);
+  assert.deepEqual(seen, [["first", "second"], ["base"]]);
+});
+test("a common required flag needs explicit input even at its default", async (t) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const app = defineApp({
+    name: "demo",
+    common_flags: {
+      profile: {
+        kind: "string",
+        required: true,
+        default: "main",
+        usage: "profile",
+      },
+    },
+    commands: { run: { short: "run", handle: () => true } },
+  });
+  assert.equal(await app.run(["run"]), 2);
+  assert.match(errors.mock.calls[0].arguments[0], /missing --profile/);
+  assert.equal(await app.run(["run", "--profile", "main"]), 0);
+});
+test("bare root shows help", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const app = defineApp({
+    name: "demo",
+    commands: { run: { short: "run", handle: () => true } },
+  });
+  assert.equal(await app.run([]), 0);
+  assert.equal(log.mock.calls[0].arguments.join(" "), "Usage: demo");
+});
+test("duration uses fractional seconds after minutes", async () => {
+  for (const [raw, canonical] of [
+    ["1m999ms", "1m0.999s"],
+    ["1h0m500ms", "1h0m0.5s"],
+  ])
+    assert.equal(
+      await wait("duration", canonical).run(["run", "--wait=" + raw]),
+      0,
+    );
+});
 test("invalid JSON results fail instead of silently writing null", async () => {
   for (const value of [{ n: NaN }, Infinity, 1n]) {
     const app = defineApp({
