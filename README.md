@@ -27,7 +27,7 @@ and validates its emitted document against the [schema](spec/cli-contract.schema
 Run `make test` for all suites or `make conformance` for shared cases only.
 Run `make test-go` to work on Go alone.
 
-SDK versions are independent of the schema version. Tag other SDKs as
+[Release each SDK independently](RELEASING.md) of the schema version. Tag other SDKs as
 `<language>/vX.Y.Z` and publish only the corresponding package. The checker
 ships with Go and can test executables in any language:
 

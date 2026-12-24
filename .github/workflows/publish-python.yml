@@ -43,3 +43,10 @@ jobs:
           name: python-dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+  notes:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-notes.yml
+    with:
+      sdk: python
