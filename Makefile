@@ -38,7 +38,14 @@ conformance-go:
 test-go:
 	go test ./...
 
-verify: vet test
+verify: vet test test-release
+
+.PHONY: test-release release-go release-blood release-python release-typescript
+test-release:
+	python3 scripts/test_release.py
+
+release-go release-blood release-python release-typescript:
+	python3 scripts/release.py $(@:release-%=%)
 
 vet:
 	go vet ./...

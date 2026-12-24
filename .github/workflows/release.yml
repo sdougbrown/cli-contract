@@ -1,0 +1,23 @@
+name: Verify Git releases
+on:
+  push:
+    tags: ['v*', 'blood/v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      SDK: ${{ startsWith(github.ref_name, 'blood/') && 'blood' || 'go' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/release.py "$SDK" --check-tag "$GITHUB_REF_NAME"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - if: env.SDK == 'blood'
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.22
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: make "test-$SDK"
