@@ -30,6 +30,7 @@ jobs:
           cp -R spec "$consumer/"
           cp -R typescript/tests "$consumer/typescript/"
           npm install --ignore-scripts --prefix "$consumer/typescript" "$PWD"/dist/*.tgz
+          cmp LICENSE "$consumer/typescript/node_modules/cli-contract/dist/LICENSE"
           cd "$consumer/typescript"
           node --test tests/conformance.mjs tests/inputs.mjs
       - uses: actions/upload-artifact@v4
