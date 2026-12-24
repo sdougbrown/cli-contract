@@ -86,6 +86,34 @@ class ReleaseTest(unittest.TestCase):
         self.release("blood", VERSION="1.2.3", fail=True)
         self.assertEqual(self.call("git", "status", "--porcelain"), "")
 
+    def test_go_notes_include_nested_packages(self):
+        path = self.root / "cmd/cli-contract/main.go"
+        path.parent.mkdir(parents=True)
+        path.write_text("package main\n")
+        self.call("git", "add", "cmd")
+        self.commit("update checker")
+        self.call("git", "tag", "v0.11.0")
+        notes = self.call("python3", "scripts/release.py", "go", "--notes", "v0.11.0")
+        self.assertIn("update checker", notes)
+
+    def test_notes_ignore_other_tags_and_include_shared_changes(self):
+        self.call("git", "tag", "python/v0.0.9")
+        (self.root / "spec").mkdir()
+        (self.root / "spec/index.json").write_text("{}")
+        self.call("git", "add", "spec")
+        self.commit("shared case")
+        self.call("git", "tag", "typescript/v2.0.0")
+        (self.root / "blood/package.blood").write_text("unrelated")
+        self.commit("other runtime")
+        self.call("git", "tag", "python/v0.1.0")
+        notes = self.call(
+            "python3", "scripts/release.py", "python", "--notes", "python/v0.1.0"
+        )
+        self.assertIn("python/v0.0.9", notes)
+        self.assertIn("shared case", notes)
+        self.assertNotIn("other runtime", notes)
+        self.assertNotIn("initial", notes)
+
     def test_guards(self):
         self.release("python", VERSION="1.0.0", FAIL="yes", fail=True)
         self.assertEqual(self.call("git", "status", "--porcelain"), "")

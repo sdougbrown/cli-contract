@@ -54,3 +54,10 @@ jobs:
           name: npm-dist
           path: dist
       - run: npm publish ./dist/*.tgz --ignore-scripts --access public --provenance
+  notes:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-notes.yml
+    with:
+      sdk: typescript

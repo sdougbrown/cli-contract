@@ -171,12 +171,49 @@ def release(sdk):
     )
 
 
+def notes(sdk, tag):
+    number = check_tag(sdk, tag)
+    prefix = PREFIX[sdk]
+    tags = git("tag", "--merged", tag, "--list", prefix + "*").splitlines()
+    previous = max(
+        (
+            version(t[len(prefix) :])
+            for t in tags
+            if re.fullmatch(prefix + SEMVER, t) and version(t[len(prefix) :]) < number
+        ),
+        default=None,
+    )
+    start = prefix + ".".join(map(str, previous)) if previous else None
+    paths = (
+        ["*.go", "go.mod", "go.sum", "GO.md"]
+        if sdk == "go"
+        else [sdk, f"examples/{sdk}"]
+    )
+    if sdk == "blood":
+        paths.extend(["package.lock", "workspace.blood"])
+    history = git(
+        "log",
+        "--no-merges",
+        "--format=- %s (%h)",
+        f"{start}..{tag}" if start else tag,
+        "--",
+        *paths,
+        "spec",
+    )
+    print(f"Changes since {start}." if start else f"First {sdk} release.")
+    print("\n" + (history or "No SDK or specification changes."))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sdk", choices=PREFIX)
-    parser.add_argument("--check-tag")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-tag")
+    mode.add_argument("--notes")
     args = parser.parse_args()
-    if args.check_tag is not None:
+    if args.notes is not None:
+        notes(args.sdk, args.notes)
+    elif args.check_tag is not None:
         check_tag(args.sdk, args.check_tag)
     else:
         release(args.sdk)

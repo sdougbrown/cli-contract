@@ -18,3 +18,10 @@ jobs:
       - if: env.SDK == 'blood'
         uses: ./.github/actions/setup-blood
       - run: make "test-$SDK"
+  notes:
+    needs: verify
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-notes.yml
+    with:
+      sdk: ${{ startsWith(github.ref_name, 'blood/') && 'blood' || 'go' }}
