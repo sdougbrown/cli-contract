@@ -86,6 +86,16 @@ class ReleaseTest(unittest.TestCase):
         self.release("blood", VERSION="1.2.3", fail=True)
         self.assertEqual(self.call("git", "status", "--porcelain"), "")
 
+    def test_go_notes_include_nested_packages(self):
+        path = self.root / "cmd/cli-contract/main.go"
+        path.parent.mkdir(parents=True)
+        path.write_text("package main\n")
+        self.call("git", "add", "cmd")
+        self.commit("update checker")
+        self.call("git", "tag", "v0.11.0")
+        notes = self.call("python3", "scripts/release.py", "go", "--notes", "v0.11.0")
+        self.assertIn("update checker", notes)
+
     def test_notes_ignore_other_tags_and_include_shared_changes(self):
         self.call("git", "tag", "python/v0.0.9")
         (self.root / "spec").mkdir()
