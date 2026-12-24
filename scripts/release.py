@@ -150,14 +150,15 @@ def release(sdk):
         check_tag(sdk, tag)
         subprocess.run(["make", f"test-{sdk}"], check=True)
         require(git("rev-parse", "HEAD") == head, "HEAD moved during verification")
+        if paths:
+            subprocess.run(
+                ["git", "commit", "-m", f"🔖 Release {tag}", "--", *paths], check=True
+            )
     except BaseException:
-        for path, contents in originals.items():
-            path.write_bytes(contents)
+        if git("rev-parse", "HEAD") == head:
+            for path, contents in originals.items():
+                path.write_bytes(contents)
         raise
-    if paths:
-        subprocess.run(
-            ["git", "commit", "-m", f"🔖 Release {tag}", "--", *paths], check=True
-        )
     require(not git("status", "--porcelain"), "unexpected changes after verification")
     require(
         git("ls-remote", "--refs", "origin", "refs/heads/main").split()[0] == head,
