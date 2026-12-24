@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "id": "dispatch-failures",
-  "description": "Unknown commands, flags, and malformed flag values, plus missing and extra positionals, are usage errors: exit 2 with the app's error output and a diagnostic.",
+  "description": "Dispatch errors exit 2 with a diagnostic. An omitted integer flag uses its default. Passing that same value explicitly marks the flag as supplied.",
   "document": {
     "schema": "cli-contract/cli-schema/v1",
     "name": "fixture",
@@ -43,6 +43,16 @@
     "common_flags": {}
   },
   "cases": [
+    {
+      "id": "integer-default",
+      "argv": ["fetch", "u"],
+      "expect": { "exit": 0, "stdout": { "class": "json-matches", "pointer": "/ints/depth", "equals": 3 }, "stderr": { "class": "empty" } }
+    },
+    {
+      "id": "explicit-default",
+      "argv": ["fetch", "--depth=3", "u"],
+      "expect": { "exit": 0, "stdout": { "class": "json-matches", "pointer": "/supplied/depth", "equals": true }, "stderr": { "class": "empty" } }
+    },
     {
       "id": "unknown-command",
       "argv": ["nope"],

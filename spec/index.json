@@ -9,7 +9,7 @@
     {
       "id": "dispatch-failures",
       "path": "fixtures/dispatch-failures.json",
-      "description": "Unknown commands, flags, and malformed flag values, plus missing and extra positionals, are usage errors: exit 2 with the app's error output and a diagnostic."
+      "description": "Dispatch errors exit 2 with a diagnostic. An omitted integer flag uses its default. Passing that same value explicitly marks the flag as supplied."
     },
     {
       "id": "signals",
