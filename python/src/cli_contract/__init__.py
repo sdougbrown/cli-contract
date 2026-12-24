@@ -147,7 +147,7 @@ def _flag(token, tokens, flags, inv):
         inv.supplied[key] = True
 
 
-def _dispatch(root, version, argv, inv, stdout):
+def _dispatch(root, version, argv, inv, stdout, bare_help):
     cmd = root
     flags = root.flags.copy()
     tokens = iter(argv)
@@ -181,6 +181,8 @@ def _dispatch(root, version, argv, inv, stdout):
         inv.path.append(token)
         cmd = cmd.subcommands[token]
         flags.update(cmd.flags)
+    if cmd is root and not topic and not bare_help:
+        raise UsageError("missing subcommand")
     if topic or (cmd is root and not inv.args):
         lines = [
             cmd.long or cmd.short,
@@ -249,6 +251,7 @@ class App:
         *,
         version="",
         common_flags=None,
+        bare_help=False,
         handler_owned_signals=False,
         **metadata,
     ):
@@ -258,6 +261,7 @@ class App:
             flags=deepcopy(common_flags or {}),
         )
         self._version = version
+        self._bare_help = bare_help
         self._owned = handler_owned_signals
         if "signals" in metadata:
             raise ValueError("signal codes are library-owned")
@@ -312,7 +316,9 @@ class App:
         inv = Invocation()
         result = error = None
         try:
-            cmd = _dispatch(self._root, self._version, argv, inv, stdout)
+            cmd = _dispatch(
+                self._root, self._version, argv, inv, stdout, self._bare_help
+            )
             if cmd is None:
                 print(self._root.short, self._version, file=stdout)
                 return 0

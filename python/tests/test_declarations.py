@@ -178,6 +178,19 @@ def test_rule_priority(capsys):
         assert reason in capsys.readouterr().err
 
 
+def test_bare_help(capsys):
+    commands = {"run": leaf()}
+    default = App("demo", commands)
+    assert default.run([]) == 2
+    assert "missing subcommand" in capsys.readouterr().err
+    opted_in = App("demo", commands, bare_help=True)
+    assert opted_in.schema_document() == default.schema_document()
+    for app, argv in [(opted_in, []), (default, ["help"]), (default, ["--help"])]:
+        assert app.run(argv) == 0
+        out, err = capsys.readouterr()
+        assert "Usage: demo" in out and not err
+
+
 def test_streams(capsys):
     show = leaf(output=dict(mode="raw", success_exit_codes=[0]))
     app = App(

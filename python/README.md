@@ -17,6 +17,10 @@ app = App('demo', commands={
 raise SystemExit(app.run())
 ```
 
+Without a subcommand, the default adapter reports a usage error (exit 2).
+Set `bare_help=True` on `App` to print root help instead (exit 0). This choice
+does not change the schema or explicit help requests.
+
 Use v1 flag and rule dictionaries. `app.schema_document()` returns the derived
 schema. Handlers receive `path`, `args`, `values` (including defaults) and
 `supplied` (only explicit flags). Return a JSON value, a string for raw output,
