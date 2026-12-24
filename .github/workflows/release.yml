@@ -16,8 +16,5 @@ jobs:
         with:
           go-version-file: go.mod
       - if: env.SDK == 'blood'
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh -o "$RUNNER_TEMP/install-blood.sh"
-          sh "$RUNNER_TEMP/install-blood.sh" --version 0.0.22
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        uses: ./.github/actions/setup-blood
       - run: make "test-$SDK"
