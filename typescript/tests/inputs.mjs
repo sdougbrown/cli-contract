@@ -68,6 +68,21 @@ test("help keeps the resolved topic, version stays at the root", async () => {
   assert.equal(await app.run(["help", "extra", "fetch"]), 2);
   assert.equal(await app.run(["--version", "fetch"]), 0);
 });
+test("help resolves nested commands across common flags", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const app = defineApp({
+    name: "demo",
+    common_flags: { json: { kind: "bool", usage: "json", default: false } },
+    commands: {
+      store: {
+        short: "store",
+        subcommands: { path: { short: "path", handle: () => true } },
+      },
+    },
+  });
+  assert.equal(await app.run(["help", "store", "--json", "path"]), 0);
+  assert.equal(log.mock.calls[0].arguments.join(" "), "Usage: demo store path");
+});
 test("reject ordering cycles but allow mutual enablement", () => {
   const declare = (type) =>
     defineApp({

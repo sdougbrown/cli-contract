@@ -125,13 +125,13 @@ function build(
     doc.subcommands = Object.fromEntries(
       [...children].map(([k, n]) => [k, n.doc]),
     );
-  validateDependencies(cmd.input_rules ?? []);
   const checks = (cmd.input_rules ?? []).map((rule) => {
     const test = compile(rule, flags);
     return (values: Invocation["values"]) => {
       if (!test(values)) throw new UsageError(rule.reason || "invalid input");
     };
   });
+  validateDependencies(cmd.input_rules ?? []);
   return { doc, children, flags, checks, command: { ...cmd, handle } };
 }
 function flag(
@@ -278,6 +278,11 @@ export function defineApp(app: App) {
             }
             continue;
           }
+        }
+        if (topic && token.startsWith("-") && token !== "-") {
+          if (token === "--") break;
+          flag(token, tokens, node.flags, inv);
+          continue;
         }
         const child = node.children.get(token);
         if (!child && topic && node !== root) break;
