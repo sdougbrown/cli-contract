@@ -12,10 +12,10 @@ Lock {
     LockedDep {
       name: "umpire"
       url: "https://github.com/umpire-tools/umpire-blood.git"
-      version: "0.0.1"
-      ref: "refs/tags/v0.0.2"
-      commit: "1c571fb398de7a98cb9bdd9f6fe0859bc46b3a9d"
-      hash: "blake3:d6a660d3c2a676aa0c8b43a734386f4cc93cd6e7c8118811bf22c8b5b4d018d9"
+      version: "0.0.3"
+      ref: "refs/tags/v0.0.3"
+      commit: "1c3153f4ed74cfe7d929150357198446c4a6a362"
+      hash: "blake3:e56f29f9dc1e69e36f6ebea9b8d6a26a2a447f8133f1b66f4278fe0014609fc3"
       deps: ["regex"]
       caps: [.Random]
     }
