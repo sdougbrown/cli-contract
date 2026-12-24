@@ -28,15 +28,20 @@ class ReleaseTest(unittest.TestCase):
         self.call("git", "config", "user.name", "Release test")
         self.call("git", "init", "--bare", "remote.git")
         self.call("git", "remote", "add", "origin", str(self.root / "remote.git"))
-        for name in [
-            "scripts/release.py",
-            "python/pyproject.toml",
-            "blood/package.blood",
-            "typescript/package.json",
-            "typescript/package-lock.json",
-        ]:
+        (self.root / "scripts").mkdir()
+        shutil.copy("scripts/release.py", self.root / "scripts")
+        fixtures = {
+            "python/pyproject.toml": '[project]\nversion = "0.1.0"\n',
+            "blood/package.blood": 'Package {\n    version: "0.1.0"\n}\n',
+            "typescript/package.json": '{"name":"demo","version":"0.1.0"}',
+            "typescript/package-lock.json": (
+                '{"name":"demo","version":"0.1.0","lockfileVersion":3,'
+                '"packages":{"":{"name":"demo","version":"0.1.0"}}}'
+            ),
+        }
+        for name, contents in fixtures.items():
             (self.root / name).parent.mkdir(exist_ok=True)
-            shutil.copy(name, self.root / name)
+            (self.root / name).write_text(contents)
         (self.root / ".gitignore").write_text("remote.git/\n")
         (self.root / "Makefile").write_text('test-%:\n\t@test -z "$$FAIL"\n')
         self.call("git", "add", ".")
