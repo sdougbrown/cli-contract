@@ -50,7 +50,9 @@ class Command:
         ):
             raise ValueError("choose a handler or subcommands")
         for key in self.flags.keys() & inherited.keys():
-            if key in common or self.flags[key]["kind"] != inherited[key]["kind"]:
+            if key in common or self.flags[key].get("kind") != inherited[key].get(
+                "kind"
+            ):
                 raise ValueError(f"invalid flag shadow: {key}")
         flags = inherited | self.flags
         shorts = ([] if "help" in flags else ["h"]) + [

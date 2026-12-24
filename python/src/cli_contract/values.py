@@ -192,13 +192,19 @@ def validate_rules(rules, *, flags=None, conditions=None):
                 raise ValueError(f"unknown flag {name}")
         if "when" in rule:
             check(rule["when"])
-        groups = (
-            rule["branches"].values()
-            if rule["type"] == "eitherOf"
-            else [rule["rules"]]
-            if rule["type"] == "anyOf"
-            else []
-        )
+        kind = rule.get("type")
+        if not kind:
+            raise ValueError("missing rule type")
+        if kind == "eitherOf":
+            if not rule.get("branches"):
+                raise ValueError("eitherOf rule requires branches")
+            groups = rule["branches"].values()
+        elif kind == "anyOf":
+            if not rule.get("rules"):
+                raise ValueError("anyOf rule requires operands")
+            groups = [rule["rules"]]
+        else:
+            continue
         subjects = set()
         for group in groups:
             if not group:

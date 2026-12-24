@@ -87,6 +87,14 @@ def test_integer_range():
         )
 
 
+@pytest.mark.parametrize(
+    "rule", [{}, {"type": "eitherOf", "group": "g"}, {"type": "anyOf"}]
+)
+def test_incomplete_composite(rule):
+    with pytest.raises(ValueError, match="rule"):
+        App("demo", {"run": leaf(input_rules=[rule])})
+
+
 def test_composite_subjects():
     flags = {k: dict(kind="bool", default=False, usage=k) for k in ["a", "b"]}
     gates = [
