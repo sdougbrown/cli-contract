@@ -62,6 +62,8 @@ class Command:
             raise ValueError("duplicate shorthand or reserved help flag")
         for f in flags.values():
             if f["kind"] == "duration":
+                if not isinstance(f.get("default"), str):
+                    raise UsageError("duration default must be a string")
                 f["default"] = parse("duration", f["default"])
             elif f["kind"] == "duration_ms":
                 f["default"] = milliseconds(f["default"])

@@ -79,6 +79,12 @@ def test_flag_defaults_and_shadowing(capsys):
         App("demo", {"group": group})
 
 
+def test_duration_default_requires_string():
+    flag = dict(kind="duration", default=0, usage="delay")
+    with pytest.raises(ValueError, match="duration default"):
+        App("demo", {"run": leaf(flags={"wait": flag})})
+
+
 def test_integer_range():
     with pytest.raises(ValueError):
         App(
