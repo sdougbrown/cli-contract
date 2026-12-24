@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 export type Value = string | number | boolean | string[];
 export type Flag = {
   kind: "string" | "bool" | "integer" | "duration" | "duration_ms" | "repeat";
@@ -123,6 +125,9 @@ function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
     throw Error(`invalid comparison for ${key}`);
   return (values) => {
     const value = values[key];
+    const equal = (candidate: Value | undefined) =>
+      value === candidate ||
+      (Array.isArray(value) && isDeepStrictEqual(value, candidate));
     switch (expr.op) {
       case "present":
         return Object.hasOwn(values, key);
@@ -133,11 +138,11 @@ function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
       case "falsy":
         return !value;
       case "eq":
-        return value === expr.value;
+        return equal(expr.value);
       case "in":
-        return expr.values!.includes(value);
+        return expr.values!.some(equal);
       case "notIn":
-        return !expr.values!.includes(value);
+        return !expr.values!.some(equal);
       default:
         throw Error("invalid input expression");
     }

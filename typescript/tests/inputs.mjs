@@ -29,6 +29,35 @@ test("disables rejects only a supplied target", async (t) => {
   );
   assert.match(errors.mock.calls[0].arguments[0], /choose one input/);
 });
+test("repeat comparisons use ordered values, not array identity", async () => {
+  for (const op of ["eq", "in", "notIn"]) {
+    const tags = ["a", "b"];
+    const when = {
+      op,
+      field: "tag",
+      ...(op === "eq" ? { value: tags } : { values: [tags] }),
+    };
+    const app = defineApp({
+      name: "demo",
+      commands: {
+        run: {
+          short: "run",
+          flags: { tag: { kind: "repeat", usage: "tag", default: [] } },
+          input_rules: [{ type: "requires", when }],
+          handle: () => true,
+        },
+      },
+    });
+    assert.equal(
+      await app.run(["run", "--tag=a", "--tag=b"]),
+      op === "notIn" ? 2 : 0,
+    );
+    assert.equal(
+      await app.run(["run", "--tag=b", "--tag=a"]),
+      op === "notIn" ? 0 : 2,
+    );
+  }
+});
 test("repeat replaces defaults then appends in order", async () => {
   const seen = [];
   const app = defineApp({
