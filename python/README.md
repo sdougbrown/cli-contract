@@ -1,8 +1,11 @@
 # cli-contract for Python
 
 From the repository root run `python -m pip install './python[test]'` in a
-virtual environment, then `make test-python`. Build the wheel from the checkout
-with `pip wheel --no-deps ./python`. Run `examples/python/demo --help`.
+virtual environment, then `make test-python`. Run `examples/python/demo --help`.
+
+To test the release artifacts, install `build` and run `python -m build python`.
+This creates a source archive in `python/dist/` and builds the wheel from that
+archive, without relying on the rest of the checkout.
 
 ```python
 from cli_contract import App, Command
