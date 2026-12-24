@@ -65,16 +65,16 @@ function build(name: string, source: Command, inherited: Flags): Node {
   if (!!subcommands === !!handle || (subcommands && ps.length))
     throw Error("choose handler or subcommands");
   const flags = { ...inherited, ...cmd.flags },
-    shorts = new Set(["h"]);
+    shorts = new Set<string>(Object.hasOwn(flags, "help") ? [] : ["h"]);
   for (const [key, f] of Object.entries(flags)) {
     if (
-      key === "help" ||
+      (key === "help" && f.kind !== "bool") ||
       (Object.hasOwn(inherited, key) && Object.hasOwn(cmd.flags ?? {}, key)) ||
       (f.short && shorts.has(f.short))
     )
       throw Error(`duplicate or reserved flag ${key}`);
     if (f.short) shorts.add(f.short);
-    if (f.kind === "duration") parse("duration", String(f.default));
+    if (f.kind === "duration") f.default = parse("duration", String(f.default));
     if (
       ["integer", "duration_ms"].includes(f.kind) &&
       !Number.isSafeInteger(f.default)
@@ -118,6 +118,11 @@ function flag(
 ) {
   const [name, ...tail] = token.replace(/^--?/, "").split("=");
   let value = tail.length ? tail.join("=") : undefined;
+  if (!Object.hasOwn(flags, "help"))
+    flags = {
+      ...flags,
+      help: { kind: "bool", short: "h", usage: "help", default: false },
+    };
   const aliases = new Map(Object.entries(flags).map(([k, f]) => [f.short, k]));
   const keys: string[] = [];
   const unknown = () => new UsageError(`unknown flag ${token}`);
@@ -129,10 +134,7 @@ function flag(
     }
     return true;
   }
-  if (
-    token.startsWith("--") ||
-    (name.length > 1 && Object.hasOwn(flags, name) && !shorthand())
-  )
+  if (token.startsWith("--") || (Object.hasOwn(flags, name) && !shorthand()))
     keys.push(name);
   else
     for (let i = 0; i < name.length; i++) {
@@ -191,10 +193,6 @@ export function defineApp(app: App) {
       const tokens = argv.values();
       for (const token of tokens) {
         if (!topic) {
-          if (token === "--help" || token === "-h") {
-            topic = true;
-            break;
-          }
           if (token === "--version" && node === root && doc.version) {
             console.log(doc.name, doc.version);
             return 0;
@@ -205,6 +203,10 @@ export function defineApp(app: App) {
           }
           if (token.startsWith("-") && token !== "-") {
             flag(token, tokens, node.flags, inv);
+            if (inv.values.help) {
+              topic = true;
+              break;
+            }
             continue;
           }
           if (node === root && token === "help") {

@@ -106,6 +106,8 @@ function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
       comparisons.some(
         (v) =>
           v === undefined ||
+          (flags[key].kind === "duration" &&
+            (typeof v !== "string" || duration(v) !== v)) ||
           (flags[key].kind === "duration_ms" && !Number.isSafeInteger(v)),
       ))
   )

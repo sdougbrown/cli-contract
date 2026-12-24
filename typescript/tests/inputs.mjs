@@ -63,3 +63,32 @@ test("attached shorthand value takes precedence over long flag", async () => {
   assert.equal(await app.run(["run", "-agent"]), 0);
   assert.equal(actual, "gent");
 });
+test("reject noncanonical comparisons", () =>
+  assert.throws(() => wait("duration", "90s")));
+test("help and one-letter long names", async () => {
+  let called = 0;
+  const app = defineApp({
+    name: "demo",
+    commands: {
+      run: {
+        short: "run",
+        flags: {
+          x: { kind: "bool", usage: "x", default: false },
+          verbose: {
+            kind: "bool",
+            short: "v",
+            usage: "verbose",
+            default: false,
+          },
+        },
+        handle: (inv) => {
+          if (inv.values.x) called++;
+          else throw Error("unexpected handler");
+        },
+      },
+    },
+  });
+  for (const token of ["-x", "-help", "-vh"])
+    assert.equal(await app.run(["run", token]), 0);
+  assert.equal(called, 1);
+});
