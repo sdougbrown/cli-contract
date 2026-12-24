@@ -143,6 +143,40 @@ function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
     }
   };
 }
+export function validateDependencies(rules: Rule[]) {
+  const edges = new Map<string, Set<string>>();
+  function collect(target: string, expr: Expr) {
+    if ("exprs" in expr) {
+      for (const nested of expr.exprs) collect(target, nested);
+    } else if ("expr" in expr) collect(target, expr.expr);
+    else if (expr.field !== target) {
+      if (!edges.has(target)) edges.set(target, new Set());
+      edges.get(target)!.add(expr.field);
+    }
+  }
+  function add(rule: Rule) {
+    if (rule.type === "anyOf") rule.rules.forEach(add);
+    else if (rule.type === "eitherOf")
+      Object.values(rule.branches).flat().forEach(add);
+    else if (rule.type === "requires" && rule.field)
+      collect(rule.field, rule.when);
+    else if (rule.type === "disables")
+      for (const key of rule.targets) collect(key, rule.when);
+  }
+  rules.forEach(add);
+  const visiting = new Set<string>();
+  function visit(field: string) {
+    if (visiting.has(field))
+      throw Error(
+        `dependency cycle: ${[...visiting, field].join(" -> ")}; use enabledWhen for mutual gates`,
+      );
+    visiting.add(field);
+    for (const dependency of edges.get(field) ?? []) visit(dependency);
+    visiting.delete(field);
+    edges.delete(field);
+  }
+  for (const field of edges.keys()) visit(field);
+}
 export function compile(rule: Rule, flags: Flags): (values: Values) => boolean {
   if (rule.type === "anyOf") {
     if (!rule.rules.length) throw Error("anyOf requires rules");

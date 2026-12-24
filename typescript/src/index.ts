@@ -2,6 +2,7 @@ import { Ajv } from "ajv";
 import { readFileSync } from "node:fs";
 import {
   compile,
+  validateDependencies,
   validInteger,
   parse,
   UsageError,
@@ -124,6 +125,7 @@ function build(
     doc.subcommands = Object.fromEntries(
       [...children].map(([k, n]) => [k, n.doc]),
     );
+  validateDependencies(cmd.input_rules ?? []);
   const checks = (cmd.input_rules ?? []).map((rule) => {
     const test = compile(rule, flags);
     return (values: Invocation["values"]) => {
@@ -278,6 +280,7 @@ export function defineApp(app: App) {
           }
         }
         const child = node.children.get(token);
+        if (!child && topic && node !== root) break;
         if (!child) throw new UsageError(`unknown command ${token}`);
         node = child;
         inv.path.push(token);

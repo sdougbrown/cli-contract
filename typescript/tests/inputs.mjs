@@ -51,6 +51,61 @@ test("empty rule groups are invalid", () => {
 });
 test("Go accepts bare zero", async () =>
   assert.equal(await wait("duration", "0s").run(["run", "--wait=0"]), 0));
+test("help keeps the resolved topic, version stays at the root", async () => {
+  const app = defineApp({
+    name: "demo",
+    version: "1",
+    commands: {
+      fetch: {
+        short: "fetch",
+        handle: () => {
+          throw Error("unexpected dispatch");
+        },
+      },
+    },
+  });
+  assert.equal(await app.run(["help", "fetch", "extra"]), 0);
+  assert.equal(await app.run(["help", "extra", "fetch"]), 2);
+  assert.equal(await app.run(["--version", "fetch"]), 0);
+});
+test("reject ordering cycles but allow mutual enablement", () => {
+  const declare = (type) =>
+    defineApp({
+      name: "demo",
+      commands: {
+        run: {
+          short: "run",
+          handle: () => true,
+          flags: Object.fromEntries(
+            ["a", "b"].map((k) => [
+              k,
+              { kind: "bool", usage: k, default: false },
+            ]),
+          ),
+          input_rules: ["a", "b"].map((field, i) => ({
+            type,
+            field,
+            when: { op: "not", expr: { op: "absent", field: i ? "a" : "b" } },
+          })),
+        },
+      },
+    });
+  assert.throws(() => declare("requires"), /dependency cycle/);
+  declare("enabledWhen");
+});
+test("unsafe integers never silently round", async () => {
+  const app = defineApp({
+    name: "demo",
+    commands: {
+      run: {
+        short: "run",
+        flags: { count: { kind: "integer", usage: "count", default: 0 } },
+        handle: () => true,
+      },
+    },
+  });
+  assert.equal(await app.run(["run", "--count=9007199254740993"]), 2);
+});
 function wait(kind, value) {
   return defineApp({
     name: "demo",
