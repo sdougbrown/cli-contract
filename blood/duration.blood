@@ -1,0 +1,75 @@
+namespace cli_contract
+
+priv fn scale(unit: str) -> u64 {
+    if unit == "ns" { 1 }
+    else if unit == "us" || unit == "µs" || unit == "μs" { 1000 }
+    else if unit == "ms" { 1000000 }
+    else if unit == "s" { 1000000000 }
+    else if unit == "m" { 60000000000 }
+    else if unit == "h" { 3600000000000 }
+    else { 0 }
+}
+
+priv fn digit(c: u8) -> bool { c >= 48 && c <= 57 }
+
+priv fn duration(raw: str) -> str fails { Error } {
+    let neg = raw.starts_with("-")
+    let limit: u64 = if neg { 9223372036854775808 } else { 9223372036854775807 }
+    let pos: u64 = if neg || raw.starts_with("+") { 1 } else { 0 }
+    if pos == raw.len() { fail Error { message: "empty duration" } }
+    if raw[pos..raw.len()] == "0" { return "0s" }
+    let total: u64 = 0
+    while pos < raw.len() {
+        let begin = pos
+        while pos < raw.len() && digit(raw.byte(pos)) { pos += 1 }
+        let whole: u64 = if pos == begin { 0 } else {
+            std.num.parse_u64(raw[begin..pos]) ?? std.u64.MAX
+        }
+        let integer = pos > begin
+        if pos < raw.len() && raw.byte(pos) == 46 { pos += 1 }
+        let fraction = pos
+        while pos < raw.len() && digit(raw.byte(pos)) { pos += 1 }
+        let suffix = pos
+        while pos < raw.len() && !digit(raw.byte(pos)) && raw.byte(pos) != 46 { pos += 1 }
+        let factor = scale(raw[suffix..pos])
+        if factor == 0 || (!integer && fraction == suffix) || whole > (limit - total) / factor {
+            fail Error { message: "invalid duration: $raw" }
+        }
+        let nanos: u64 = 0
+        let j = suffix
+        while j > fraction {
+            j -= 1
+            nanos = (nanos + (raw.byte(j) - 48).to_u64() * factor) / 10
+        }
+        total += whole * factor
+        if nanos > limit - total { fail Error { message: "duration overflow" } }
+        total += nanos
+    }
+    if total == 0 { return "0s" }
+    let result: str = if neg { "-" } else { "" }
+    let unit: str = if total >= scale("s") { "s" } else if total >= scale("ms") { "ms" } else if total >= 1000 { "µs" } else { "ns" }
+    let hours = total / scale("h")
+    let minutes = total / scale("m") % 60
+    if hours > 0 { result.push("${hours}h") }
+    if hours > 0 || minutes > 0 { result.push("${minutes}m") }
+    total = total % scale("m")
+    let divisor = scale(unit)
+    result.push("${total / divisor}")
+    let tail = total % divisor
+    if tail > 0 { result.push(".") }
+    while tail > 0 {
+        tail *= 10
+        result.push("${tail / divisor}")
+        tail = tail % divisor
+    }
+    result.push(unit)
+    result
+}
+
+test "canonical times" {
+    assert (duration("1m999ms") ?? "") == "1m0.999s"
+    assert (duration("-90s") ?? "") == "-1m30s"
+    assert (duration(".001ms") ?? "") == "1µs"
+    assert (duration("0") ?? "") == "0s"
+    assert (try duration("1")).is_err()
+}

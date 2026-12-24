@@ -1,0 +1,137 @@
+namespace cli_contract
+
+pub struct Invocation {
+    pub path: Vec<str>
+    pub args: Vec<str>
+    pub values: std.SecureMap<str, std.json.Value>
+    pub supplied: std.SecureMap<str, std.json.Value>
+    pub mode: str
+}
+
+pub struct Output {
+    pub code: u8
+    pub stdout: str
+    pub stderr: str
+}
+
+pub fn Output.write(out: Output) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !out.stderr.is_empty() { std.sys.Stdio.eprintln(out.stderr) }
+    std.sys.Stdio.write_out(out.stdout)?
+    out.code
+}
+
+pub fn Output.json(value: std.json.Value) -> Output {
+    Output { code: 0, stdout: "${value.encode()}\n", stderr: "" }
+}
+
+priv fn usage(app: App, cmd: std.json.Value, path: Vec<str>, children: std.json.Value, flags: std.json.Value) -> str {
+    let name = text(app.document, "name")
+    let line: str = "Usage: $name"
+    if !path.is_empty() {
+        for i in 0..(path.len() - 1) { line.push(" ${path[i]}") }
+        let synopsis = text(cmd, "use")
+        let summary = text(cmd, "short")
+        line.push(" $synopsis\n$summary")
+    }
+    line.push("\n")
+    let commands = entries(children)
+    for i in 0..commands.len() {
+        let summary = text(commands[i].1, "short")
+        line.push("  ${commands[i].0}  $summary\n")
+    }
+    let options = entries(flags)
+    for i in 0..options.len() {
+        let summary = text(options[i].1, "usage")
+        line.push("  --${options[i].0}  $summary\n")
+    }
+    line
+}
+
+priv fn dispatch(app: App, argv: Vec<str>, mut inv: Invocation) -> Option<str> needs { std.sys.Random } fails { Error } {
+    let cmd = app.document.clone()
+    let children = get(cmd, "commands")
+    let flags = get(cmd, "common_flags")
+    let topic = false
+    let i: u64 = 0
+    while i < argv.len() {
+        let arg = argv[i].clone()
+        if !topic && inv.path.is_empty() && arg == "help" {
+            topic = true
+        } else if (arg == "--help" || arg == "-help" || arg == "-h") && umpire.value_get(flags, "help").is_none() {
+            topic = true
+            break
+        } else if arg == "--version" && inv.path.is_empty() && !text(cmd, "version").is_empty() {
+            let name = text(cmd, "name")
+            let version = text(cmd, "version")
+            return .Some("$name $version\n")
+        } else if arg == "--" {
+            for j in (i + 1)..argv.len() { inv.args.push(argv[j].clone()) }
+            break
+        } else if arg.starts_with("-") && arg != "-" {
+            i = flag(flags, argv, i, mut inv)?
+            continue
+        } else if !entries(children).is_empty() || topic {
+            let .Some(child) = umpire.value_get(children, arg) else {
+                if topic && !inv.path.is_empty() { break }
+                fail Error { message: "unknown command $arg" }
+            }
+            inv.path.push(arg)
+            cmd = child
+            children = get(cmd, "subcommands")
+            flags = merge_flags(flags, get(cmd, "flags"))
+            inv.mode = text(get(cmd, "output"), "mode")
+        } else if yes(cmd, "no_interspersed") {
+            for j in i..argv.len() { inv.args.push(argv[j].clone()) }
+            break
+        } else {
+            inv.args.push(arg)
+        }
+        i += 1
+    }
+    let requested = umpire.lookup_value(inv.values, "help").as_bool() ?? false
+    if topic || requested || (app.bare_help && inv.path.is_empty()) {
+        return .Some(usage(app, cmd, inv.path, children, flags))
+    }
+    if inv.path.is_empty() { fail Error { message: "missing subcommand" } }
+    if !entries(children).is_empty() { fail Error { message: "requires a subcommand: choose a child" } }
+    let args = items(get(cmd, "positionals"))
+    for j in 0..args.len() {
+        if yes(args[j], "required") && inv.args.len() <= j { fail Error { message: "missing argument" } }
+    }
+    if inv.args.len() > args.len() && (args.is_empty() || !yes(args[args.len() - 1], "variadic")) {
+        fail Error { message: "unexpected argument" }
+    }
+    let all = entries(flags)
+    for j in 0..all.len() {
+        let key = all[j].0.clone()
+        if yes(all[j].1, "required") && inv.supplied.get_cloned(key).is_none() {
+            fail Error { message: "missing --$key" }
+        }
+    }
+    enforce(cmd, flags, inv, app.key)?
+    for j in 0..all.len() {
+        let key = all[j].0.clone()
+        if inv.supplied.get_cloned(key).is_none() {
+            inv.values.insert(key, get(all[j].1, "default"))
+        }
+    }
+    .None
+}
+
+pub fn App.run(app: App, argv: Vec<str>, handle: Invocation -> Output) -> Output needs { std.sys.Random } {
+    let inv = Invocation { path: [], args: [], values: std.SecureMap.with_key(app.key), supplied: std.SecureMap.with_key(app.key), mode: "json" }
+    match (try dispatch(app, argv, mut inv)) {
+        .Ok(.Some(line)) => Output { code: 0, stdout: line, stderr: "" },
+        .Ok(.None) => handle(inv),
+        .Err(err) => {
+            let path = std.text.join(inv.path, " ")
+            let message = if path.is_empty() { err.message.clone() }
+                else if err.message.starts_with("requires a subcommand:") { "$path ${err.message}" }
+                else { "$path: ${err.message}" }
+            let body = std.json.object()
+            body.push("error", .Str { value: message.clone() })
+            let output = if inv.mode == "none" { "" } else if inv.mode == "raw" { message.clone() } else { "${body.finish().encode()}\n" }
+            Output { code: 2, stdout: output, stderr: message }
+        },
+    }
+}

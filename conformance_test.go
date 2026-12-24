@@ -242,6 +242,26 @@ func walkLeaves(commands map[string]CommandSchema, prefix string, visit func(pat
 
 // TestConformanceFixtures runs every fixture in the published index.
 func TestConformanceFixtures(t *testing.T) {
+	forEachFixture(t, func(t *testing.T, fixture conformanceFixture) {
+		doc, err := ParseSchemaDocument(fixture.Document)
+		if err != nil {
+			t.Fatalf("parse fixture document: %v", err)
+		}
+		app, err := doc.App(conformanceHandlers(doc))
+		if err != nil {
+			t.Fatalf("build fixture app: %v", err)
+		}
+		modes := conformanceModes(doc)
+		for _, c := range fixture.Cases {
+			t.Run(c.ID, func(t *testing.T) {
+				runConformanceCase(t, app, modes, c)
+			})
+		}
+	})
+}
+
+func forEachFixture(t *testing.T, run func(*testing.T, conformanceFixture)) {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join("spec", "index.json"))
 	if err != nil {
 		t.Fatalf("read spec index: %v", err)
@@ -278,20 +298,7 @@ func TestConformanceFixtures(t *testing.T) {
 			if err := validateDocument(t, fixture.Document); err != nil {
 				t.Fatalf("fixture document does not satisfy the spec:\n%v", err)
 			}
-			doc, err := ParseSchemaDocument(fixture.Document)
-			if err != nil {
-				t.Fatalf("parse fixture document: %v", err)
-			}
-			app, err := doc.App(conformanceHandlers(doc))
-			if err != nil {
-				t.Fatalf("build fixture app: %v", err)
-			}
-			modes := conformanceModes(doc)
-			for _, c := range fixture.Cases {
-				t.Run(c.ID, func(t *testing.T) {
-					runConformanceCase(t, app, modes, c)
-				})
-			}
+			run(t, fixture)
 		})
 	}
 }
@@ -301,10 +308,7 @@ func TestConformanceFixtures(t *testing.T) {
 func runConformanceCase(t *testing.T, app *App, modes map[string]OutputMode, c conformanceCase) {
 	t.Helper()
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	signal, ok := signalByName(c.Signal)
-	if c.Signal != "" && !ok {
-		t.Fatalf("case %q names an unknown signal %q: the runner maps only SIGINT and SIGTERM", c.ID, c.Signal)
-	}
+	signal := c.signal(t)
 	adapter := &conformanceAdapter{modes: modes, signal: signal}
 
 	code := Run(app, adapter, c.Argv, stdout, stderr)
@@ -313,6 +317,15 @@ func runConformanceCase(t *testing.T, app *App, modes map[string]OutputMode, c c
 	}
 	assertClass(t, "stdout", stdout.String(), c.Expect.Stdout)
 	assertClass(t, "stderr", stderr.String(), c.Expect.Stderr)
+}
+
+func (c conformanceCase) signal(t *testing.T) os.Signal {
+	t.Helper()
+	signal, ok := signalByName(c.Signal)
+	if c.Signal != "" && !ok {
+		t.Fatalf("case %q names an unknown signal %q: the runner maps only SIGINT and SIGTERM", c.ID, c.Signal)
+	}
+	return signal
 }
 
 // signalByName maps a fixture's signal name to the process signal the library

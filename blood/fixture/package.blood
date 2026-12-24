@@ -1,0 +1,6 @@
+Package {
+    name: "fixture"
+    entry: "fixture.main"
+    ffi: Ffi { symbols: ["raise", "signal"] }
+    deps: [Dep { name: "cli_contract", source: .Path { path: ".." }, caps: [.Stdio, .Random] }]
+}

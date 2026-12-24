@@ -1,0 +1,5 @@
+Package {
+    name: "demo"
+    entry: "demo.main"
+    deps: [Dep { name: "cli_contract", source: .Path { path: "../../blood" }, caps: [.Stdio, .Random] }]
+}

@@ -1,0 +1,53 @@
+namespace cli_contract
+
+@derive(std.Show)
+pub struct Error {
+    pub message: str
+}
+
+pub struct App {
+    priv document: std.json.Value
+    priv key: std.crypto.SipKey
+    pub bare_help: bool
+}
+
+priv fn get(v: std.json.Value, key: str) -> std.json.Value {
+    umpire.value_get(v, key) ?? .Null
+}
+
+priv fn text(v: std.json.Value, key: str) -> str {
+    get(v, key).as_str() ?? ""
+}
+
+priv fn yes(v: std.json.Value, key: str) -> bool {
+    get(v, key).as_bool() ?? false
+}
+
+priv fn entries(v: std.json.Value) -> Vec<(str, std.json.Value)> {
+    umpire.value_entries(v) ?? []
+}
+
+priv fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    umpire.value_items(v) ?? []
+}
+
+priv fn object(fields: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let builder = std.json.object()
+    for i in 0..fields.len() {
+        builder.push(fields[i].0.clone(), fields[i].1.clone())
+    }
+    builder.finish()
+}
+
+priv fn list(move values: Vec<std.json.Value>) -> std.json.Value {
+    .List { items: values.items }
+}
+
+pub fn App.schema_document(app: App) -> std.json.Value {
+    app.document.clone()
+}
+
+test "read a declaration" {
+    let doc = std.json.Value.parse(r#"{"name":"demo"}"#) ?? .Null
+    assert text(doc, "name") == "demo"
+}

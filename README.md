@@ -16,6 +16,9 @@ uses that schema to describe commands as typed tool calls.
 - [TypeScript](typescript/) — run `npm ci --prefix typescript` before
   `make test-typescript`.
 
+- [Blood](blood/) — install Blood 0.0.22 and Clang 16 or newer, then run
+  `make test-blood` from the repository root.
+
 ## Compatibility
 
 The [v1 specification](spec/) defines observable behavior, not the parser,
