@@ -43,12 +43,16 @@ class Command:
         if self.flags.keys() & inherited.keys():
             raise ValueError("duplicate flag")
         flags = inherited | self.flags
-        shorts = ["h"] + [f["short"] for f in flags.values() if "short" in f]
-        if len(set(shorts)) != len(shorts) or "help" in flags:
+        shorts = ([] if "help" in flags else ["h"]) + [
+            f["short"] for f in flags.values() if "short" in f
+        ]
+        if len(set(shorts)) != len(shorts) or (
+            "help" in flags and flags["help"]["kind"] != "bool"
+        ):
             raise ValueError("duplicate shorthand or reserved help flag")
         for f in flags.values():
             if f["kind"] == "duration":
-                parse("duration", f["default"])
+                f["default"] = parse("duration", f["default"])
         validate_rules(self.input_rules, flags)
         use = [name]
         optional = False
@@ -78,6 +82,8 @@ class Command:
 
 def _flag(token, tokens, flags, inv):
     name, sep, value = token.removeprefix("-").removeprefix("-").partition("=")
+    if "help" not in flags:
+        flags = {**flags, "help": {"short": "h", "kind": "bool"}}
     shorts = {f["short"]: n for n, f in flags.items() if "short" in f}
 
     def shorthand():
@@ -88,7 +94,7 @@ def _flag(token, tokens, flags, inv):
                 return True
         return True
 
-    if token.startswith("--") or (len(name) > 1 and name in flags and not shorthand()):
+    if token.startswith("--") or (name in flags and not shorthand()):
         names = [name]
     else:
         names = []
@@ -132,9 +138,6 @@ def _dispatch(root, version, argv, inv):
         if topic:
             if token not in cmd.subcommands:
                 raise UsageError("unknown help topic")
-        elif token in ("--help", "-h"):
-            topic = True
-            break
         elif token == "--version" and version and cmd is root:
             return None
         elif token == "--":
@@ -142,6 +145,9 @@ def _dispatch(root, version, argv, inv):
             break
         elif token.startswith("-") and token != "-":
             _flag(token, tokens, flags, inv)
+            if inv.values.get("help"):
+                topic = True
+                break
             continue
         elif token == "help" and cmd is root:
             topic = True

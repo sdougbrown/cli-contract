@@ -137,6 +137,10 @@ def validate_rules(rules, flags):
             raise ValueError("invalid input expression")
         if op in ("eq", "in", "notIn"):
             comparisons = [expr["value"]] if op == "eq" else expr["values"]
+            if flags[expr["field"]]["kind"] == "duration" and any(
+                not isinstance(v, str) or duration(v) != v for v in comparisons
+            ):
+                raise ValueError("expected canonical duration")
             if flags[expr["field"]]["kind"] == "duration_ms" and any(
                 type(v) != int for v in comparisons
             ):
