@@ -17,21 +17,25 @@ jobs:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
       - run: |
           git merge-base --is-ancestor HEAD origin/main
           python3 scripts/release.py typescript --check-tag "$GITHUB_REF_NAME"
           npm ci --prefix typescript
           make test-typescript
-          cd typescript
-          npm pack
-          npm install --ignore-scripts --prefix "$RUNNER_TEMP/consumer" "$PWD"/*.tgz
-          cd "$RUNNER_TEMP/consumer"
-          node --input-type=module -e 'import {defineApp} from "cli-contract"; const app=defineApp({name:"demo",commands:{run:{short:"run",handle:()=>true}}}); process.exitCode=await app.run(["run"])'
+          mkdir dist
+          (cd typescript && npm pack --pack-destination ../dist)
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir -p "$consumer/typescript"
+          cp -R spec "$consumer/"
+          cp -R typescript/tests "$consumer/typescript/"
+          npm install --ignore-scripts --prefix "$consumer/typescript" "$PWD"/dist/*.tgz
+          cd "$consumer/typescript"
+          node --test tests/conformance.mjs tests/inputs.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: npm-dist
-          path: typescript/*.tgz
+          path: dist/
           if-no-files-found: error
   publish:
     needs: build
