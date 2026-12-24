@@ -2,6 +2,7 @@ import { Ajv } from "ajv";
 import { readFileSync } from "node:fs";
 import {
   compile,
+  validInteger,
   parse,
   UsageError,
   type Flags,
@@ -64,6 +65,14 @@ function build(name: string, source: Command, inherited: Flags): Node {
     ps = cmd.positionals ?? [];
   if (!!subcommands === !!handle || (subcommands && ps.length))
     throw Error("choose handler or subcommands");
+  if (
+    subcommands &&
+    (cmd.no_interspersed ||
+      cmd.output ||
+      cmd.input_rules?.length ||
+      cmd.availability?.length)
+  )
+    throw Error("rules, output and no_interspersed require a leaf command");
   const flags = { ...inherited, ...cmd.flags },
     shorts = new Set<string>(Object.hasOwn(flags, "help") ? [] : ["h"]);
   for (const [key, f] of Object.entries(flags)) {
@@ -77,7 +86,7 @@ function build(name: string, source: Command, inherited: Flags): Node {
     if (f.kind === "duration") f.default = parse("duration", String(f.default));
     if (
       ["integer", "duration_ms"].includes(f.kind) &&
-      !Number.isSafeInteger(f.default)
+      !validInteger(f.kind, f.default)
     )
       throw Error("unsafe integer");
   }
@@ -162,6 +171,31 @@ function flag(
     inv.supplied[key] = true;
   });
 }
+function validateAvailability(node: Node, conditions: object) {
+  function check(expr: object): void {
+    if ("expr" in expr && expr.expr instanceof Object) return check(expr.expr);
+    if ("exprs" in expr && Array.isArray(expr.exprs))
+      return expr.exprs.forEach(check);
+    if (
+      !("op" in expr) ||
+      !["cond", "condEq", "condIn"].includes(String(expr.op)) ||
+      "field" in expr ||
+      !("condition" in expr) ||
+      typeof expr.condition !== "string" ||
+      !Object.hasOwn(conditions, expr.condition)
+    )
+      throw Error("invalid availability expression");
+  }
+  function visit(rule: object) {
+    if ("when" in rule && rule.when instanceof Object) check(rule.when);
+    if ("rules" in rule && Array.isArray(rule.rules)) rule.rules.forEach(visit);
+    if ("branches" in rule && rule.branches instanceof Object)
+      for (const group of Object.values(rule.branches)) group.forEach(visit);
+  }
+  node.command.availability?.forEach(visit);
+  for (const child of node.children.values())
+    validateAvailability(child, conditions);
+}
 export function defineApp(app: App) {
   const { commands, ...metadata } = app;
   const root = build(
@@ -176,6 +210,7 @@ export function defineApp(app: App) {
     common_flags: root.flags,
   });
   if (!validate(doc)) throw Error(JSON.stringify(validate.errors));
+  validateAvailability(root, app.conditions ?? {});
   async function run(
     argv = process.argv.slice(2),
     adapter: Adapter = defaultAdapter,

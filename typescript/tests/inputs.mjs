@@ -26,6 +26,63 @@ function wait(kind, value) {
     },
   });
 }
+test("milliseconds stay in signed nanosecond range", async () => {
+  const max = 9223372036854;
+  for (const value of [max, -max]) {
+    assert.throws(() => wait("duration_ms", value * 2));
+    assert.equal(
+      await wait("duration_ms", value).run(["run", `--wait=${value}`]),
+      0,
+    );
+    const app = defineApp({
+      name: "demo",
+      commands: {
+        run: {
+          short: "wait",
+          flags: { wait: { kind: "duration_ms", usage: "wait", default: 0 } },
+          handle: () => true,
+        },
+      },
+    });
+    assert.equal(await app.run(["run", `--wait=${value * 2}`]), 2);
+  }
+});
+test("groups cannot declare leaf rules or output", () => {
+  const subcommands = { run: { short: "run", handle: () => true } };
+  for (const options of [
+    { no_interspersed: true },
+    { output: { mode: "json", success_exit_codes: [0] } },
+    {
+      availability: [
+        { type: "requires", when: { op: "cond", condition: "ok" } },
+      ],
+    },
+  ])
+    assert.throws(() =>
+      defineApp({
+        name: "demo",
+        conditions: { ok: { type: "boolean" } },
+        commands: { group: { short: "group", subcommands, ...options } },
+      }),
+    );
+});
+test("availability uses declared conditions only", () => {
+  const declare = (expr) =>
+    defineApp({
+      name: "demo",
+      conditions: { ok: { type: "boolean" } },
+      commands: {
+        run: {
+          short: "run",
+          handle: () => true,
+          availability: [{ type: "requires", when: { op: "not", expr } }],
+        },
+      },
+    });
+  declare({ op: "cond", condition: "ok" });
+  assert.throws(() => declare({ op: "cond", condition: "other" }));
+  assert.throws(() => declare({ op: "truthy", field: "ok" }));
+});
 test("rules see normalized inputs but not defaults", async () => {
   const app = wait("duration", "1m30s");
   assert.equal(await app.run(["run"]), 2);

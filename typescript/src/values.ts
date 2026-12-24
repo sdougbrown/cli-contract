@@ -50,6 +50,13 @@ function duration(raw: string) {
       .replace(/0+$/, "");
   return `${sign}${ns / divisor}${frac ? "." + frac : ""}${unit}`;
 }
+export function validInteger(kind: Flag["kind"], value: unknown) {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    (kind !== "duration_ms" || Math.abs(value) <= 9_223_372_036_854)
+  );
+}
 export function parse(kind: Flag["kind"], raw: string) {
   switch (kind) {
     case "duration":
@@ -61,7 +68,7 @@ export function parse(kind: Flag["kind"], raw: string) {
       break;
     case "integer":
     case "duration_ms":
-      if (/^[+-]?\d+$/.test(raw) && Number.isSafeInteger(Number(raw)))
+      if (/^[+-]?\d+$/.test(raw) && validInteger(kind, Number(raw)))
         return Number(raw);
       break;
     default:
@@ -108,7 +115,8 @@ function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
           v === undefined ||
           (flags[key].kind === "duration" &&
             (typeof v !== "string" || duration(v) !== v)) ||
-          (flags[key].kind === "duration_ms" && !Number.isSafeInteger(v)),
+          (flags[key].kind === "duration_ms" &&
+            !validInteger("duration_ms", v)),
       ))
   )
     throw Error(`invalid comparison for ${key}`);
