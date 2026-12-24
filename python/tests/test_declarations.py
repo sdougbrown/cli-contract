@@ -1,3 +1,4 @@
+import json
 from io import StringIO
 
 import pytest
@@ -58,6 +59,46 @@ def test_availability():
         declare(dict(op="cond", condition="missing"))
     with pytest.raises(ValueError):
         declare(dict(op="truthy", field="ok"))
+
+
+def test_flag_defaults_and_shadowing(capsys):
+    flag = dict(kind="string", default="parent", usage="option")
+    child = Command(
+        short="run",
+        flags={"x": dict(flag, default="child"), "help": flag},
+        handle=lambda inv: inv.values,
+    )
+    group = Command(short="group", flags={"x": flag}, subcommands={"run": child})
+    app = App("demo", {"group": group})
+    assert app.run(["group", "run", "--help", "text"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"x": "child", "help": "text"}
+    with pytest.raises(ValueError):
+        App("demo", {"run": child}, common_flags={"x": flag})
+    child.flags["x"] = dict(kind="integer", default=0, usage="x")
+    with pytest.raises(ValueError):
+        App("demo", {"group": group})
+
+
+def test_integer_range():
+    with pytest.raises(ValueError):
+        App(
+            "demo",
+            {"run": leaf(flags={"x": dict(kind="integer", default=2**63, usage="x")})},
+        )
+
+
+def test_composite_subjects():
+    flags = {k: dict(kind="bool", default=False, usage=k) for k in ["a", "b"]}
+    gates = [
+        dict(type="requires", field=k, when=dict(op="truthy", field=k)) for k in flags
+    ]
+    for rule in [
+        dict(type="anyOf", rules=gates),
+        dict(type="eitherOf", group="g", branches={"a": gates[:1], "b": gates[1:]}),
+        dict(type="eitherOf", group="g", branches={"a": []}),
+    ]:
+        with pytest.raises(ValueError):
+            App("demo", {"run": leaf(flags=flags, input_rules=[rule])})
 
 
 def test_streams(capsys):

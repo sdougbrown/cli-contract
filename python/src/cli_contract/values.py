@@ -60,6 +60,16 @@ def duration(value):
     return f"{sign}{whole}{tail}{unit}"
 
 
+def integer(value):
+    if (
+        type(value) not in (int, float)
+        or not -(2**63) <= value < 2**63
+        or int(value) != value
+    ):
+        raise UsageError("expected a signed 64-bit integer")
+    return int(value)
+
+
 def milliseconds(value):
     if (
         type(value) not in (int, float)
@@ -83,8 +93,7 @@ def parse(kind, value):
             number = int(value)
             if kind == "duration_ms":
                 return milliseconds(number)
-            if -(2**63) <= number < 2**63:
-                return number
+            return integer(number)
     else:
         return value
     raise UsageError(f"invalid {kind}: {value}")
@@ -183,6 +192,20 @@ def validate_rules(rules, *, flags=None, conditions=None):
                 raise ValueError(f"unknown flag {name}")
         if "when" in rule:
             check(rule["when"])
-        validate_rules(rule.get("rules", []), flags=flags, conditions=conditions)
-        for branch in rule.get("branches", {}).values():
-            validate_rules(branch, flags=flags, conditions=conditions)
+        groups = (
+            rule["branches"].values()
+            if rule["type"] == "eitherOf"
+            else [rule["rules"]]
+            if rule["type"] == "anyOf"
+            else []
+        )
+        subjects = set()
+        for group in groups:
+            if not group:
+                raise ValueError("empty rule branch")
+            subjects.update(
+                r.get("field") for r in group if flags is not None or "field" in r
+            )
+            validate_rules(group, flags=flags, conditions=conditions)
+        if len(subjects) > 1:
+            raise ValueError("mixed rule subjects")

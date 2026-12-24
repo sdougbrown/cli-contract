@@ -8,7 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Callable
 from jsonschema import Draft7Validator
-from .values import UsageError, parse, satisfied, validate_rules, milliseconds
+from .values import UsageError, parse, satisfied, validate_rules, milliseconds, integer
 
 _schema = files(__package__).joinpath("schema.json")
 if not _schema.is_file() and Path(__file__).parents[1].name == "src":
@@ -37,7 +37,7 @@ class Command:
     subcommands: dict[str, Command] = field(default_factory=dict)
     output: dict | None = None
 
-    def document(self, name, inherited, conditions):
+    def document(self, name, inherited, conditions, common):
         if self.subcommands and (
             self.input_rules
             or self.availability
@@ -49,21 +49,22 @@ class Command:
             self.subcommands and self.positionals
         ):
             raise ValueError("choose a handler or subcommands")
-        if self.flags.keys() & inherited.keys():
-            raise ValueError("duplicate flag")
+        for key in self.flags.keys() & inherited.keys():
+            if key in common or self.flags[key]["kind"] != inherited[key]["kind"]:
+                raise ValueError(f"invalid flag shadow: {key}")
         flags = inherited | self.flags
         shorts = ([] if "help" in flags else ["h"]) + [
             f["short"] for f in flags.values() if "short" in f
         ]
-        if len(set(shorts)) != len(shorts) or (
-            "help" in flags and flags["help"]["kind"] != "bool"
-        ):
+        if len(set(shorts)) != len(shorts):
             raise ValueError("duplicate shorthand or reserved help flag")
         for f in flags.values():
             if f["kind"] == "duration":
                 f["default"] = parse("duration", f["default"])
             elif f["kind"] == "duration_ms":
                 f["default"] = milliseconds(f["default"])
+            elif f["kind"] == "integer":
+                f["default"] = integer(f["default"])
         validate_rules(self.input_rules, flags=flags)
         validate_rules(self.availability, conditions=conditions)
         use = [name]
@@ -87,7 +88,8 @@ class Command:
                 doc[key] = value
         if self.subcommands:
             doc["subcommands"] = {
-                n: c.document(n, flags, conditions) for n, c in self.subcommands.items()
+                n: c.document(n, flags, conditions, common)
+                for n, c in self.subcommands.items()
             }
         return doc
 
@@ -157,7 +159,7 @@ def _dispatch(root, version, argv, inv, stdout):
             break
         elif token.startswith("-") and token != "-":
             _flag(token, tokens, flags, inv)
-            if inv.values.get("help"):
+            if inv.values.get("help") is True:
                 topic = True
                 break
             continue
@@ -250,7 +252,12 @@ class App:
             schema="cli-contract/cli-schema/v1",
             name=name,
             commands={
-                n: c.document(n, self._root.flags, metadata.get("conditions", {}))
+                n: c.document(
+                    n,
+                    self._root.flags,
+                    metadata.get("conditions", {}),
+                    self._root.flags.keys(),
+                )
                 for n, c in self._root.subcommands.items()
             },
             common_flags=self._root.flags,
