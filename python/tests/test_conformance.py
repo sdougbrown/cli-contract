@@ -90,9 +90,14 @@ def test_conformance(doc, case, capsys):
 
     app = App(
         commands={k: build(v) for k, v in doc["commands"].items()},
-        **{k: v for k, v in doc.items() if k not in ("schema", "commands")},
+        **{k: v for k, v in doc.items() if k not in ("schema", "commands", "signals")},
     )
-    assert app.schema_document() == doc
+    expected = doc.copy()
+    if not expected.get("handler_owned_signals"):
+        expected.setdefault("signals", {"SIGINT": 130, "SIGTERM": 143})
+    if expected.get("common_flags") == {}:
+        expected.pop("common_flags")
+    assert app.schema_document() == expected
     if sig:
         previous = signal.signal(sig, lambda *_: None)
     try:

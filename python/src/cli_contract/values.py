@@ -152,7 +152,19 @@ def satisfied(rule, values):
 
 def validate_rules(rules, *, flags=None, conditions=None):
     def check(expr):
-        op = expr["op"]
+        op = expr.get("op")
+        operand = {
+            "not": "expr",
+            "and": "exprs",
+            "or": "exprs",
+            "eq": "value",
+            "in": "values",
+            "notIn": "values",
+            "condEq": "value",
+            "condIn": "values",
+        }.get(op)
+        if not op or (operand and operand not in expr):
+            raise ValueError(f"missing operand for {op}")
         if op == "not":
             return check(expr["expr"])
         if op in ("and", "or"):

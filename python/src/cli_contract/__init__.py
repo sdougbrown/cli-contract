@@ -204,9 +204,16 @@ def _dispatch(root, version, argv, inv, stdout):
     for name, f in flags.items():
         if f.get("required") and name not in inv.supplied:
             raise UsageError(f"missing --{name}")
+    failures = {}
     for rule in cmd.input_rules:
         if not satisfied(rule, inv.values):
-            raise UsageError(rule.get("reason") or "invalid input")
+            failures.setdefault(
+                rule.get("field"), rule.get("reason") or "invalid input"
+            )
+    if failures:
+        for key in (None, *root.flags, *cmd.flags, *flags):
+            if key in failures:
+                raise UsageError(failures[key])
     for name, f in flags.items():
         if name not in inv.values:
             inv.values[name] = (
@@ -225,6 +232,9 @@ def _adapter(result, error):
 
 class _Signal(BaseException):
     pass
+
+
+_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
 def _interrupt(number, frame):
@@ -249,6 +259,10 @@ class App:
         )
         self._version = version
         self._owned = handler_owned_signals
+        if "signals" in metadata:
+            raise ValueError("signal codes are library-owned")
+        if metadata.get("conditions") == {}:
+            metadata.pop("conditions")
         self._doc = dict(
             metadata,
             schema="cli-contract/cli-schema/v1",
@@ -262,12 +276,15 @@ class App:
                 )
                 for n, c in self._root.subcommands.items()
             },
-            common_flags=self._root.flags,
         )
+        if self._root.flags:
+            self._doc["common_flags"] = self._root.flags
         if version:
             self._doc["version"] = version
         if handler_owned_signals:
             self._doc["handler_owned_signals"] = True
+        else:
+            self._doc["signals"] = {sig.name: 128 + sig for sig in _SIGNALS}
         _validator.validate(self._doc)
 
     def schema_document(self):
@@ -277,7 +294,7 @@ class App:
         previous = {}
         try:
             if not self._owned:
-                for sig in (signal.SIGINT, signal.SIGTERM):
+                for sig in _SIGNALS:
                     previous[sig] = signal.signal(sig, _interrupt)
             return self._run(
                 sys.argv[1:] if argv is None else argv,

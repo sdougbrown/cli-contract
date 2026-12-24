@@ -109,6 +109,56 @@ def test_composite_subjects():
             App("demo", {"run": leaf(flags=flags, input_rules=[rule])})
 
 
+def test_document_conventions():
+    app = App("demo", {"run": leaf()}, conditions={})
+    doc = app.schema_document()
+    assert doc["signals"] == {"SIGINT": 130, "SIGTERM": 143}
+    assert "conditions" not in doc and "common_flags" not in doc
+    assert (
+        "signals"
+        not in App(
+            "demo", {"run": leaf()}, handler_owned_signals=True
+        ).schema_document()
+    )
+    with pytest.raises(ValueError):
+        App("demo", {"run": leaf()}, signals={"SIGINT": 1})
+
+
+@pytest.mark.parametrize("op", ["and", "or", "not", "eq", "in", "notIn"])
+def test_missing_expression_operand(op):
+    rule = dict(type="requires", when=dict(op=op, field="x"))
+    with pytest.raises(ValueError, match="operand"):
+        App(
+            "demo",
+            {
+                "run": leaf(
+                    flags={"x": dict(kind="bool", usage="x", default=False)},
+                    input_rules=[rule],
+                )
+            },
+        )
+
+
+def test_rule_priority(capsys):
+    flags = {key: dict(kind="bool", usage=key, default=False) for key in ["a", "b"]}
+    rules = [
+        dict(
+            type="requires",
+            field=key,
+            when=dict(op="absent", field=key),
+            reason="reject " + key,
+        )
+        for key in ["b", "a"]
+    ]
+    rules.append(
+        dict(type="requires", when=dict(op="absent", field="b"), reason="global")
+    )
+    for selected, reason in [(rules, "global"), (rules[:2], "reject a")]:
+        app = App("demo", {"run": leaf(flags=flags, input_rules=selected)})
+        assert app.run(["run", "--b", "--a"]) == 2
+        assert reason in capsys.readouterr().err
+
+
 def test_streams(capsys):
     show = leaf(output=dict(mode="raw", success_exit_codes=[0]))
     app = App(
