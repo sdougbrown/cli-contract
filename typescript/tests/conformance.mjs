@@ -41,6 +41,7 @@ function stream(value, want) {
   }
   if ("equals" in want) assert.equal(value, want.equals);
 }
+import { constants } from "node:os";
 const index = load("index.json");
 assert.equal(index.fixtureVersion, 1);
 for (const entry of index.fixtures) {
@@ -55,12 +56,12 @@ for (const entry of index.fixtures) {
       );
       assert.ifError(child.error);
       assert.equal(
-        child.signal
-          ? 128 + process.getBuiltinModule("os").constants.signals[child.signal]
-          : child.status,
+        child.signal ? 128 + constants.signals[child.signal] : child.status,
         expect.exit,
         child.stderr,
       );
+      if (signal && document.handler_owned_signals)
+        assert.deepEqual(JSON.parse(child.stdout), { received: signal });
       stream(child.stdout, expect.stdout);
       stream(child.stderr, expect.stderr);
     });

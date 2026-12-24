@@ -149,3 +149,45 @@ test("help and one-letter long names", async () => {
     assert.equal(await app.run(["run", token]), 0);
   assert.equal(called, 1);
 });
+test("signals are library owned and empty sections omitted", () => {
+  const app = {
+    name: "demo",
+    commands: { run: { short: "run", handle: () => true } },
+    common_flags: {},
+    conditions: {},
+  };
+  const doc = defineApp(app).schemaDocument();
+  assert.deepEqual(doc.signals, { SIGINT: 130, SIGTERM: 143 });
+  assert.ok(!("common_flags" in doc) && !("conditions" in doc));
+  assert.throws(() => defineApp({ ...app, signals: { SIGINT: 1 } }));
+  assert.ok(
+    !(
+      "signals" in
+      defineApp({ ...app, handler_owned_signals: true }).schemaDocument()
+    ),
+  );
+});
+test("only same-kind persistent flags can be shadowed", async () => {
+  const x = { kind: "string", default: "parent", usage: "x", short: "x" };
+  let value;
+  const run = {
+    short: "run",
+    flags: { x: { ...x, default: "child" } },
+    handle: (inv) => {
+      value = inv.values.x;
+    },
+  };
+  const commands = {
+    group: { short: "group", flags: { x }, subcommands: { run } },
+  };
+  const app = defineApp({ name: "demo", commands });
+  assert.equal(await app.run(["group", "run"]), 0);
+  assert.equal(value, "child");
+  assert.equal(await app.run(["group", "run", "-x", "explicit"]), 0);
+  assert.equal(value, "explicit");
+  assert.throws(() =>
+    defineApp({ name: "demo", commands: { run }, common_flags: { x } }),
+  );
+  run.flags.x = { kind: "bool", default: false, usage: "x" };
+  assert.throws(() => defineApp({ name: "demo", commands }));
+});

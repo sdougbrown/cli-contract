@@ -37,7 +37,6 @@ export interface App {
   commands: Record<string, Command>;
   common_flags?: Flags;
   handler_owned_signals?: boolean;
-  signals?: Record<string, number>;
   exit_codes?: object;
   conditions?: object;
 }
@@ -59,7 +58,12 @@ interface Node {
   command: Command;
   checks: ((v: Invocation["values"]) => void)[];
 }
-function build(name: string, source: Command, inherited: Flags): Node {
+function build(
+  name: string,
+  source: Command,
+  inherited: Flags,
+  common: Flags,
+): Node {
   const { handle, subcommands, ...data } = source;
   const cmd = structuredClone(data),
     ps = cmd.positionals ?? [];
@@ -78,7 +82,9 @@ function build(name: string, source: Command, inherited: Flags): Node {
   for (const [key, f] of Object.entries(flags)) {
     if (
       (key === "help" && f.kind !== "bool") ||
-      (Object.hasOwn(inherited, key) && Object.hasOwn(cmd.flags ?? {}, key)) ||
+      (Object.hasOwn(inherited, key) &&
+        Object.hasOwn(cmd.flags ?? {}, key) &&
+        (Object.hasOwn(common, key) || inherited[key].kind !== f.kind)) ||
       (f.short && shorts.has(f.short))
     )
       throw Error(`duplicate or reserved flag ${key}`);
@@ -91,7 +97,10 @@ function build(name: string, source: Command, inherited: Flags): Node {
       throw Error("unsafe integer");
   }
   const children = new Map(
-    Object.entries(subcommands ?? {}).map(([k, c]) => [k, build(k, c, flags)]),
+    Object.entries(subcommands ?? {}).map(([k, c]) => [
+      k,
+      build(k, c, flags, common),
+    ]),
   );
   const labels = ps.map((p, i) => {
     if (
@@ -197,17 +206,24 @@ function validateAvailability(node: Node, conditions: object) {
     validateAvailability(child, conditions);
 }
 export function defineApp(app: App) {
-  const { commands, ...metadata } = app;
+  if (Object.hasOwn(app, "signals"))
+    throw Error("signal codes are library-owned");
+  const { commands, common_flags = {}, conditions, ...metadata } = app;
   const root = build(
     app.name,
-    { short: app.name, subcommands: commands, flags: app.common_flags ?? {} },
+    { short: app.name, subcommands: commands, flags: common_flags },
     {},
+    common_flags,
   );
   const doc = structuredClone({
     ...metadata,
     schema: "cli-contract/cli-schema/v1",
     commands: root.doc.subcommands,
-    common_flags: root.flags,
+    ...(Object.keys(root.flags).length ? { common_flags: root.flags } : {}),
+    ...(conditions && Object.keys(conditions).length ? { conditions } : {}),
+    ...(app.handler_owned_signals
+      ? {}
+      : { signals: { SIGINT: 130, SIGTERM: 143 } }),
   });
   if (!validate(doc)) throw Error(JSON.stringify(validate.errors));
   validateAvailability(root, app.conditions ?? {});
