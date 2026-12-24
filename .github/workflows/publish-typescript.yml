@@ -1,0 +1,50 @@
+name: Publish TypeScript
+on:
+  push:
+    tags: ['typescript/v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python3 scripts/release.py typescript --check-tag "$GITHUB_REF_NAME"
+          npm ci --prefix typescript
+          make test-typescript
+          cd typescript
+          npm pack
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/consumer" "$PWD"/*.tgz
+          cd "$RUNNER_TEMP/consumer"
+          node --input-type=module -e 'import {defineApp} from "cli-contract"; const app=defineApp({name:"demo",commands:{run:{short:"run",handle:()=>true}}}); process.exitCode=await app.run(["run"])'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-dist
+          path: typescript/*.tgz
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-dist
+      - run: npm publish ./*.tgz --ignore-scripts --access public --provenance

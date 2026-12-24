@@ -1,5 +1,12 @@
 {
   "name": "cli-contract",
+  "description": "Declare CLI commands, parse arguments and publish a v1 cli-contract schema.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sdougbrown/cli-contract.git",
+    "directory": "typescript"
+  },
   "version": "0.1.0",
   "type": "module",
   "engines": {
