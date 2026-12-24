@@ -3,5 +3,5 @@
 // machine-readable schema document, and the run orchestration that routes
 // caller errors and exit codes.
 //
-// See the README for the declaration and adapter walkthrough.
+// See GO.md for the declaration and adapter walkthrough.
 package clicontract
