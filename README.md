@@ -13,6 +13,9 @@ uses that schema to describe commands as typed tool calls.
 - [Python](python/) — install `./python[test]` in a virtual environment
   before running `make test-python`.
 
+- [TypeScript](typescript/) — run `npm ci --prefix typescript` before
+  `make test-typescript`.
+
 ## Compatibility
 
 The [v1 specification](spec/) defines observable behavior, not the parser,
