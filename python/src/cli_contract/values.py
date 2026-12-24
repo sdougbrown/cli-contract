@@ -60,6 +60,16 @@ def duration(value):
     return f"{sign}{whole}{tail}{unit}"
 
 
+def milliseconds(value):
+    if (
+        type(value) not in (int, float)
+        or not abs(value) <= (2**63 - 1) // 10**6
+        or int(value) != value
+    ):
+        raise UsageError("expected whole milliseconds in duration range")
+    return int(value)
+
+
 def parse(kind, value):
     if kind == "duration":
         return duration(value)
@@ -71,6 +81,8 @@ def parse(kind, value):
     elif kind in ("integer", "duration_ms"):
         if re.fullmatch("[+-]?[0-9]+", value) and len(value) < 1000:
             number = int(value)
+            if kind == "duration_ms":
+                return milliseconds(number)
             if -(2**63) <= number < 2**63:
                 return number
     else:
@@ -124,7 +136,7 @@ def satisfied(rule, values):
     )
 
 
-def validate_rules(rules, flags):
+def validate_rules(rules, *, flags=None, conditions=None):
     def check(expr):
         op = expr["op"]
         if op == "not":
@@ -133,7 +145,19 @@ def validate_rules(rules, flags):
             for child in expr["exprs"]:
                 check(child)
             return
-        if op.startswith("cond") or expr.get("field") not in flags:
+        if conditions is not None:
+            if (
+                op not in ("cond", "condEq", "condIn")
+                or "field" in expr
+                or expr.get("condition") not in conditions
+            ):
+                raise ValueError("invalid availability expression")
+            return
+        if (
+            "condition" in expr
+            or op.startswith("cond")
+            or expr.get("field") not in flags
+        ):
             raise ValueError("invalid input expression")
         if op in ("eq", "in", "notIn"):
             comparisons = [expr["value"]] if op == "eq" else expr["values"]
@@ -141,20 +165,19 @@ def validate_rules(rules, flags):
                 not isinstance(v, str) or duration(v) != v for v in comparisons
             ):
                 raise ValueError("expected canonical duration")
-            if flags[expr["field"]]["kind"] == "duration_ms" and any(
-                type(v) != int for v in comparisons
-            ):
-                raise ValueError("expected whole milliseconds")
+            if flags[expr["field"]]["kind"] == "duration_ms":
+                for v in comparisons:
+                    milliseconds(v)
 
     for rule in rules:
         for name in [
             *rule.get("targets", []),
             *([rule["field"]] if "field" in rule else []),
         ]:
-            if name not in flags:
+            if flags is not None and name not in flags:
                 raise ValueError(f"unknown flag {name}")
         if "when" in rule:
             check(rule["when"])
-        validate_rules(rule.get("rules", []), flags)
+        validate_rules(rule.get("rules", []), flags=flags, conditions=conditions)
         for branch in rule.get("branches", {}).values():
-            validate_rules(branch, flags)
+            validate_rules(branch, flags=flags, conditions=conditions)

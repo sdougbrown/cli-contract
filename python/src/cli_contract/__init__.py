@@ -4,14 +4,16 @@ import sys
 import signal
 from copy import deepcopy
 from dataclasses import dataclass, field
+from importlib.resources import files
 from pathlib import Path
 from typing import Callable
 from jsonschema import Draft7Validator
-from .values import UsageError, parse, satisfied, validate_rules
+from .values import UsageError, parse, satisfied, validate_rules, milliseconds
 
-_validator = Draft7Validator(
-    json.loads(Path(__file__).with_name("schema.json").read_text())
-)
+_schema = files(__package__).joinpath("schema.json")
+if not _schema.is_file() and Path(__file__).parents[1].name == "src":
+    _schema = Path(__file__).parents[3] / "spec/cli-contract.schema.json"
+_validator = Draft7Validator(json.loads(_schema.read_text(encoding="utf-8")))
 
 
 @dataclass
@@ -35,7 +37,14 @@ class Command:
     subcommands: dict[str, Command] = field(default_factory=dict)
     output: dict | None = None
 
-    def document(self, name, inherited):
+    def document(self, name, inherited, conditions):
+        if self.subcommands and (
+            self.input_rules
+            or self.availability
+            or self.output is not None
+            or self.no_interspersed
+        ):
+            raise ValueError("rules, output and no_interspersed require a leaf command")
         if bool(self.subcommands) == (self.handle is not None) or (
             self.subcommands and self.positionals
         ):
@@ -53,7 +62,10 @@ class Command:
         for f in flags.values():
             if f["kind"] == "duration":
                 f["default"] = parse("duration", f["default"])
-        validate_rules(self.input_rules, flags)
+            elif f["kind"] == "duration_ms":
+                f["default"] = milliseconds(f["default"])
+        validate_rules(self.input_rules, flags=flags)
+        validate_rules(self.availability, conditions=conditions)
         use = [name]
         optional = False
         for i, p in enumerate(self.positionals):
@@ -75,7 +87,7 @@ class Command:
                 doc[key] = value
         if self.subcommands:
             doc["subcommands"] = {
-                n: c.document(n, flags) for n, c in self.subcommands.items()
+                n: c.document(n, flags, conditions) for n, c in self.subcommands.items()
             }
         return doc
 
@@ -129,7 +141,7 @@ def _flag(token, tokens, flags, inv):
         inv.supplied[key] = True
 
 
-def _dispatch(root, version, argv, inv):
+def _dispatch(root, version, argv, inv, stdout):
     cmd = root
     flags = root.flags.copy()
     tokens = iter(argv)
@@ -169,8 +181,14 @@ def _dispatch(root, version, argv, inv):
             *[f"{n}  {c.short}" for n, c in cmd.subcommands.items()],
             *[f"--{n}  {f['usage']}" for n, f in flags.items()],
         ]
-        print("Usage:", root.short, *inv.path, *(p["name"] for p in cmd.positionals))
-        print("\n".join(lines))
+        print(
+            "Usage:",
+            root.short,
+            *inv.path,
+            *(p["name"] for p in cmd.positionals),
+            file=stdout,
+        )
+        print("\n".join(lines), file=stdout)
         return 0
     if cmd.subcommands:
         raise UsageError("requires a subcommand: " + ", ".join(cmd.subcommands))
@@ -232,7 +250,7 @@ class App:
             schema="cli-contract/cli-schema/v1",
             name=name,
             commands={
-                n: c.document(n, self._root.flags)
+                n: c.document(n, self._root.flags, metadata.get("conditions", {}))
                 for n, c in self._root.subcommands.items()
             },
             common_flags=self._root.flags,
@@ -246,26 +264,31 @@ class App:
     def schema_document(self):
         return deepcopy(self._doc)
 
-    def run(self, argv=None, *, adapter=_adapter):
+    def run(self, argv=None, *, adapter=_adapter, stdout=None, stderr=None):
         previous = {}
         try:
             if not self._owned:
                 for sig in (signal.SIGINT, signal.SIGTERM):
                     previous[sig] = signal.signal(sig, _interrupt)
-            return self._run(sys.argv[1:] if argv is None else argv, adapter)
+            return self._run(
+                sys.argv[1:] if argv is None else argv,
+                adapter,
+                sys.stdout if stdout is None else stdout,
+                sys.stderr if stderr is None else stderr,
+            )
         except _Signal as sig:
             return sig.args[0]
         finally:
             for sig, handler in previous.items():
                 signal.signal(sig, handler)
 
-    def _run(self, argv, adapter):
+    def _run(self, argv, adapter, stdout, stderr):
         inv = Invocation()
         result = error = None
         try:
-            cmd = _dispatch(self._root, self._version, argv, inv)
+            cmd = _dispatch(self._root, self._version, argv, inv, stdout)
             if cmd is None:
-                print(self._root.short, self._version)
+                print(self._root.short, self._version, file=stdout)
                 return 0
             if cmd == 0:
                 return 0
@@ -278,14 +301,14 @@ class App:
                 if path
                 else ""
             )
-            print(prefix + str(exc), file=sys.stderr)
+            print(prefix + str(exc), file=stderr)
         cmd = self._root
         for name in inv.path:
             cmd = cmd.subcommands[name]
         code, value = adapter(result, error)
         mode = (cmd.output or {}).get("mode", "json")
         if mode == "json":
-            print(json.dumps(value, allow_nan=False))
+            print(json.dumps(value, allow_nan=False), file=stdout)
         elif mode == "raw":
-            print(str(error) if error else value, end="")
+            print(str(error) if error else value, end="", file=stdout)
         return code

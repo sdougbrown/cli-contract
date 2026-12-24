@@ -40,7 +40,9 @@ def test_rule_before_defaults(capsys):
 def test_milliseconds():
     with pytest.raises(ValueError):
         wait("duration_ms", 1.5)
-    app = wait("duration_ms", 1500)
+    with pytest.raises(ValueError):
+        wait("duration_ms", 9223372036855)
+    app = wait("duration_ms", 1500.0)
     assert app.run(["run", "--wait=1500"]) == 0
     assert app.run(["run", "--wait=1.5s"]) == 2
 
