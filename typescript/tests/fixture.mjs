@@ -1,4 +1,4 @@
-import { defineApp } from "../dist/index.js";
+import { defineApp } from "cli-contract";
 import assert from "node:assert/strict";
 const { document: doc, argv, signal } = JSON.parse(process.argv[2]);
 function echo({ args, path, values, supplied }) {

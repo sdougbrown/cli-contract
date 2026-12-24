@@ -1,0 +1,56 @@
+name: Publish TypeScript
+on:
+  push:
+    tags: ['typescript/v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python3 scripts/release.py typescript --check-tag "$GITHUB_REF_NAME"
+          npm ci --prefix typescript
+          make test-typescript
+          mkdir dist
+          (cd typescript && npm pack --pack-destination ../dist)
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir -p "$consumer/typescript"
+          cp -R spec "$consumer/"
+          cp -R typescript/tests "$consumer/typescript/"
+          npm install --ignore-scripts --prefix "$consumer/typescript" "$PWD"/dist/*.tgz
+          cmp LICENSE "$consumer/typescript/node_modules/cli-contract/dist/LICENSE"
+          cd "$consumer/typescript"
+          node --test tests/conformance.mjs tests/inputs.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-dist
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-dist
+          path: dist
+      - run: npm publish ./dist/*.tgz --ignore-scripts --access public --provenance

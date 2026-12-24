@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defineApp } from "../dist/index.js";
+import { defineApp } from "cli-contract";
 test("disables rejects only a supplied target", async (t) => {
   const errors = t.mock.method(console, "error", () => {});
   const flag = { kind: "string", usage: "input", default: "" };
