@@ -43,3 +43,17 @@ def test_milliseconds():
     app = wait("duration_ms", 1500)
     assert app.run(["run", "--wait=1500"]) == 0
     assert app.run(["run", "--wait=1.5s"]) == 2
+
+
+def test_shorthand_precedes_long_flag(capsys):
+    flags = {
+        "verbose": dict(kind="bool", short="v", default=False, usage="verbose"),
+        "brief": dict(kind="bool", short="b", default=False, usage="brief"),
+        "vb": dict(kind="bool", default=False, usage="other"),
+    }
+    app = App(
+        "demo",
+        {"run": Command(short="run", flags=flags, handle=lambda inv: inv.supplied)},
+    )
+    assert app.run(["run", "-vb"]) == 0
+    assert "verbose" in capsys.readouterr().out

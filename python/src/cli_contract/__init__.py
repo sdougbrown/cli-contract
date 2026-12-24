@@ -79,7 +79,16 @@ class Command:
 def _flag(token, tokens, flags, inv):
     name, sep, value = token.removeprefix("-").removeprefix("-").partition("=")
     shorts = {f["short"]: n for n, f in flags.items() if "short" in f}
-    if token.startswith("--") or (len(name) > 1 and name in flags):
+
+    def shorthand():
+        for letter in name:
+            if letter not in shorts:
+                return False
+            if flags[shorts[letter]]["kind"] != "bool":
+                return True
+        return True
+
+    if token.startswith("--") or (len(name) > 1 and name in flags and not shorthand()):
         names = [name]
     else:
         names = []
