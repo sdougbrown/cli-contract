@@ -6,6 +6,21 @@ on:
     branches: [main]
 
 jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install build
+      - run: python -m build python
+      - run: python -m pip install python/dist/*.whl pytest
+      - run: make test-python
+
   test:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,172 @@
+{
+  "fixtureVersion": 1,
+  "id": "input-rules",
+  "description": "Input rules see supplied values, canonical durations and whole milliseconds before defaults.",
+  "document": {
+    "schema": "cli-contract/cli-schema/v1",
+    "name": "fixture",
+    "common_flags": {},
+    "commands": {
+      "run": {
+        "short": "Check timers",
+        "use": "run",
+        "url_positional": false,
+        "flags": {
+          "wait": {
+            "kind": "duration",
+            "usage": "wait",
+            "default": "1h0m0s"
+          },
+          "delay": {
+            "kind": "duration_ms",
+            "usage": "delay",
+            "default": 0
+          }
+        },
+        "input_rules": [
+          {
+            "type": "requires",
+            "when": {
+              "op": "eq",
+              "field": "wait",
+              "value": "1h0m0s"
+            },
+            "reason": "wait must be an hour"
+          },
+          {
+            "type": "requires",
+            "field": "delay",
+            "when": {
+              "op": "eq",
+              "field": "delay",
+              "value": 0
+            },
+            "reason": "delay must be zero"
+          }
+        ],
+        "output": {
+          "mode": "json",
+          "success_exit_codes": [
+            0
+          ]
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "canonical-hour",
+      "argv": [
+        "run",
+        "--wait=60m"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "empty"
+        }
+      }
+    },
+    {
+      "id": "missing-wait",
+      "argv": [
+        "run"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "non-empty"
+        }
+      }
+    },
+    {
+      "id": "different-duration",
+      "argv": [
+        "run",
+        "--wait=30m"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "non-empty"
+        }
+      }
+    },
+    {
+      "id": "malformed-duration",
+      "argv": [
+        "run",
+        "--wait=1z"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "non-empty"
+        }
+      }
+    },
+    {
+      "id": "wrong-milliseconds",
+      "argv": [
+        "run",
+        "--wait=1h",
+        "--delay=5"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "non-empty"
+        }
+      }
+    },
+    {
+      "id": "explicit-zero",
+      "argv": [
+        "run",
+        "--wait=1h",
+        "--delay=0"
+      ],
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "empty"
+        }
+      }
+    },
+    {
+      "id": "fractional-milliseconds",
+      "argv": [
+        "run",
+        "--wait=1h",
+        "--delay=1.5"
+      ],
+      "expect": {
+        "exit": 2,
+        "stdout": {
+          "class": "json-value"
+        },
+        "stderr": {
+          "class": "non-empty"
+        }
+      }
+    }
+  ]
+}
