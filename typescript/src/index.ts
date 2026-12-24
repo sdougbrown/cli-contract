@@ -27,7 +27,11 @@ export interface Command {
   no_interspersed?: boolean;
   input_rules?: InputRule[];
   availability?: object[];
-  output?: { mode: "json" | "raw" | "none"; success_exit_codes: number[] };
+  output?: {
+    mode: "json" | "raw" | "none";
+    success_exit_codes: number[];
+    json_pointer?: string;
+  };
   subcommands?: Record<string, Command>;
   handle?: (inv: Invocation) => unknown;
 }
@@ -108,8 +112,8 @@ function build(
       (p.required && i && !ps[i - 1].required)
     )
       throw Error("invalid positional order");
-    const label = p.name + (p.variadic ? "..." : "");
-    return p.required ? `<${label}>` : `[${label}]`;
+    const suffix = p.variadic ? "..." : "";
+    return p.required ? `<${p.name}>${suffix}` : `[${p.name}${suffix}]`;
   });
   const doc: Record<string, unknown> = {
     ...cmd,
@@ -281,7 +285,12 @@ export function defineApp(app: App) {
       const cmd = node.command,
         ps = cmd.positionals ?? [];
       if (topic || (node === root && !inv.args.length)) {
-        console.log("Usage:", doc.name, ...inv.path, ...ps.map((p) => p.name));
+        console.log(
+          "Usage:",
+          ...(inv.path.length
+            ? [doc.name, ...inv.path.slice(0, -1), node.doc.use]
+            : [doc.name]),
+        );
         console.log(cmd.long || cmd.short);
         for (const [k, c] of node.children) console.log(k, c.command.short);
         for (const [k, f] of Object.entries(node.flags))

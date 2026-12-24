@@ -94,6 +94,7 @@ export type InputRule = Rule & { reason?: string };
 type Values = Record<string, Value>;
 function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
   if ("exprs" in expr) {
+    if (!expr.exprs.length) throw Error("empty logical expression");
     const children = expr.exprs.map((e) => condition(e, flags));
     return (v) =>
       expr.op === "and"
@@ -144,13 +145,15 @@ function condition(expr: Expr, flags: Flags): (values: Values) => boolean {
 }
 export function compile(rule: Rule, flags: Flags): (values: Values) => boolean {
   if (rule.type === "anyOf") {
+    if (!rule.rules.length) throw Error("anyOf requires rules");
     const children = rule.rules.map((r) => compile(r, flags));
     return (v) => children.some((f) => f(v));
   }
   if (rule.type === "eitherOf") {
-    const branches = Object.values(rule.branches).map((rs) =>
-      rs.map((r) => compile(r, flags)),
-    );
+    const groups = Object.values(rule.branches);
+    if (!groups.length || groups.some((group) => !group.length))
+      throw Error("eitherOf requires nonempty branches");
+    const branches = groups.map((rs) => rs.map((r) => compile(r, flags)));
     return (v) => branches.filter((b) => b.every((f) => f(v))).length === 1;
   }
   const test = condition(rule.when, flags);

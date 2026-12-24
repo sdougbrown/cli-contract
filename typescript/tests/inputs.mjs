@@ -10,6 +10,47 @@ test("invalid JSON results fail instead of silently writing null", async () => {
     assert.equal(await app.run(["run"]), 1);
   }
 });
+test("required variadic syntax and output pointer", () => {
+  const app = defineApp({
+    name: "demo",
+    commands: {
+      send: {
+        short: "send",
+        positionals: [{ name: "ITEM", required: true, variadic: true }],
+        output: {
+          mode: "json",
+          json_pointer: "/result",
+          success_exit_codes: [0],
+        },
+        handle: () => ({ result: 1 }),
+      },
+    },
+  });
+  const cmd = app.schemaDocument().commands.send;
+  assert.equal(cmd.use, "send <ITEM>...");
+  assert.equal(cmd.output.json_pointer, "/result");
+});
+test("empty rule groups are invalid", () => {
+  const declare = (rule) =>
+    defineApp({
+      name: "demo",
+      commands: {
+        run: { short: "run", input_rules: [rule], handle: () => true },
+      },
+    });
+  for (const rule of [
+    { type: "anyOf", rules: [] },
+    { type: "eitherOf", group: "g", branches: {} },
+    { type: "eitherOf", group: "g", branches: { x: [] } },
+    ...["and", "or"].map((op) => ({
+      type: "requires",
+      when: { op, exprs: [] },
+    })),
+  ])
+    assert.throws(() => declare(rule));
+});
+test("Go accepts bare zero", async () =>
+  assert.equal(await wait("duration", "0s").run(["run", "--wait=0"]), 0));
 function wait(kind, value) {
   return defineApp({
     name: "demo",
