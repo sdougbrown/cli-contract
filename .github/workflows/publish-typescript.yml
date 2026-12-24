@@ -47,4 +47,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: npm-dist
-      - run: npm publish ./*.tgz --ignore-scripts --access public --provenance
+          path: dist
+      - run: npm publish ./dist/*.tgz --ignore-scripts --access public --provenance
