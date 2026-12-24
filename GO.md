@@ -1,4 +1,4 @@
-# cli-contract
+# cli-contract for Go
 
 Declare a CLI's command surface once. Derive everything downstream consumers
 read from it: the cobra command tree, the machine-readable schema document,
@@ -9,6 +9,60 @@ The library is the producer half of contract-as-data. Its companion,
 half: manifests describing CLIs as typed tool calls. A CLI that embeds
 `clicontract` emits the machine-readable surface its manifests can be
 generated from.
+
+## Installation
+
+Use Go 1.26.8 or newer. In a new directory, run:
+
+```sh
+go mod init example.com/demo
+go get github.com/sdougbrown/cli-contract
+```
+
+Skip `go mod init` if your project already has a `go.mod`.
+
+## Quick start
+
+Save this as `main.go`. `Parse` validates the arguments without running a handler.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "io"
+    "os"
+
+    clicontract "github.com/sdougbrown/cli-contract"
+)
+
+func main() {
+    app := &clicontract.App{
+        Name: "demo",
+        Commands: []*clicontract.Command{{
+            Name: "echo", Short: "Echo a word",
+            Positionals: []clicontract.Positional{{Name: "WORD", Required: true}},
+            Raw: func(_ context.Context, inv clicontract.Invocation, out io.Writer) error {
+                _, err := fmt.Fprintln(out, inv.Args[0])
+                return err
+            },
+        }},
+    }
+    inv, err := clicontract.Parse(app, os.Args[1:])
+    if err != nil {
+        fmt.Fprintln(os.Stderr, err)
+        os.Exit(2)
+    }
+    if err := app.Commands[0].Raw(context.Background(), inv, os.Stdout); err != nil {
+        fmt.Fprintln(os.Stderr, err)
+        os.Exit(1)
+    }
+}
+```
+
+Run `go run . echo hello` to print `hello`. For help, handler dispatch and
+exit codes, use [Run](#run) with an [adapter](#adapter).
 
 ## Declare
 
@@ -395,6 +449,11 @@ inv, err := clicontract.Parse(app, argv)
 Same tree, same validation, no handlers: for harnesses that validate argv
 before executing, and for tests that assert on parsed invocations. Nil
 argv is the process's own arguments, as in `Run`.
+
+## Development
+
+From the repository root, run `make test-go` for the Go suite or
+`make conformance-go` for just the shared cases.
 
 ## License
 

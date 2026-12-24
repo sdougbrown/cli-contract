@@ -1,7 +1,7 @@
 # Releasing an SDK
 
 Use a clean `main` matching `origin/main`, Python 3.11+ (`python3`), Git, Make,
-and the [selected SDK's test prerequisites](README.md#implementations). Run
+and the [selected SDK's test prerequisites](README.md#development). Run
 one release at a time. Do not run these commands from a pull request.
 
 | Command | Example tag | Distribution |
