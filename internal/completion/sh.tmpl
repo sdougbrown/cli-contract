@@ -1,0 +1,81 @@
+{{if eq .Shell "zsh"}}#compdef {{.Name}}
+{{else}}#!/bin/bash
+{{end}}{{.Function}}() {
+    local node=0 pending='' seen=' ' word key cur prefix='' pos=0 topic=0
+    local -a candidates descriptions
+{{if eq .Shell "zsh"}}    cur=$PREFIX
+    set -- "${words[@]:1:$((CURRENT-2))}"
+{{else}}    COMPREPLY=()
+    cur=${COMP_WORDS[COMP_CWORD]}
+    set -- "${COMP_WORDS[@]:1:$((COMP_CWORD-1))}"
+{{end}}    for word in "$@"; do
+        if [[ -n $pending ]]; then
+            [[ $word == = ]] || pending=''
+            continue
+        fi
+        [[ $word == -- ]] && return 0
+        key=${word%%=*}
+        case "$node:$key" in
+{{range .Nodes}}{{$id := .ID}}{{range .Flags}}            {{$id}}:--{{.Name}}{{if .Short}}|{{$id}}:-{{.Short}}{{end}})
+                seen="${seen}{{.Name}} "
+{{if .TakesValue}}                if [[ $word != *=* ]]; then pending={{q .Name}}; fi
+{{end}}                continue ;;
+{{end}}{{end}}        esac
+        [[ $word == -* ]] && continue
+        case "$node:$word" in
+{{range .Nodes}}{{$id := .ID}}{{range .Commands}}            {{$id}}:{{.Name}}) node={{.ID}}; {{if eq .ID 0}}topic=1; {{end}}continue ;;
+{{end}}{{end}}        esac
+        pos=$((pos+1))
+        case $node in
+{{range .Nodes}}{{if .NoInterspersed}}            {{.ID}}) return 0 ;;
+{{end}}{{end}}        esac
+    done
+    if [[ -z $pending && $cur == -*=* ]]; then
+        prefix=${cur%%=*}=
+        case "$node:${cur%%=*}" in
+{{range .Nodes}}{{$id := .ID}}{{range .Flags}}{{if .TakesValue}}            {{$id}}:--{{.Name}}{{if .Short}}|{{$id}}:-{{.Short}}{{end}}) pending={{q .Name}} ;;
+{{end}}{{end}}{{end}}            *) return 0 ;;
+        esac
+        cur=${cur#*=}
+    elif [[ -n $pending && $cur == = ]]; then
+        cur=''
+    fi
+    candidates=()
+    descriptions=()
+    if [[ -n $pending ]]; then
+        case "$node:$pending" in
+{{range .Nodes}}{{$id := .ID}}{{range .Flags}}{{if .Choices}}            {{$id}}:{{.Name}}) candidates=({{range .Choices}} {{q .}}{{end}} ) ;;
+{{end}}{{end}}{{end}}        esac
+    else
+        case $node in
+{{range .Nodes}}            {{.ID}})
+{{range .Commands}}                {{if eq .ID 0}}if [[ $topic == 0 ]]; then {{end}}candidates+=({{q .Name}}); descriptions+=({{q .Description}}){{if eq .ID 0}}; fi{{end}}
+{{end}}                if [[ $topic == 0 ]]; then
+{{range .Flags}}                    {{if not .Repeat}}if [[ $seen != *' {{.Name}} '* ]]; then {{end}}candidates+=('--{{.Name}}'{{if .Short}} '-{{.Short}}'{{end}}); descriptions+=({{q .Usage}}{{if .Short}} {{q .Usage}}{{end}}){{if not .Repeat}}; fi{{end}}
+{{end}}                    :
+                fi
+{{if eq $.Shell "zsh"}}{{range $i,$p := .Positionals}}                if [[ $pos {{if $p.Variadic}}-ge{{else}}-eq{{end}} {{$i}} && $topic == 0 && $cur != -* ]]; then _message -r {{q $p.Name}}; fi
+{{end}}{{end}}                ;;
+{{end}}        esac
+    fi
+{{if eq .Shell "zsh"}}    if [[ -n $prefix ]]; then compset -P '*='; fi
+    if (( ${#descriptions} )); then
+        local i
+        for (( i=1; i<=${#descriptions}; i++ )); do
+            descriptions[i]="${candidates[i]}  ${descriptions[i]}"
+        done
+        compadd -d descriptions -a candidates
+    elif (( ${#candidates} )); then
+        compadd -a candidates
+    fi
+{{else}}    for word in "${candidates[@]}"; do
+        if [[ $word == "$cur"* ]]; then COMPREPLY+=("$prefix$word"); fi
+    done
+{{end}}}
+{{if eq .Shell "zsh"}}if [[ $ZSH_EVAL_CONTEXT == *:file ]]; then
+    compdef {{.Function}} {{q .Name}}
+else
+    {{.Function}}
+fi
+{{else}}complete -F {{.Function}} {{q .Name}}
+{{end}}

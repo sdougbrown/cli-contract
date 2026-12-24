@@ -1,0 +1,66 @@
+function {{.Function}}
+    set -l words (commandline -opc)
+    set -l cur (commandline -ct)
+    set -l node 0
+    set -l pending ''
+    set -l prefix ''
+    set -l seen
+    set -l topic 0
+    for word in $words[2..-1]
+        if test -n "$pending"
+            set pending ''
+            continue
+        end
+        if test "$word" = --
+            return
+        end
+        set -l pair (string split -m1 = -- "$word")
+        switch "$node:$pair[1]"
+{{range .Nodes}}{{$id := .ID}}{{range .Flags}}            case '{{$id}}:--{{.Name}}'{{if .Short}} '{{$id}}:-{{.Short}}'{{end}}
+                set -a seen {{q .Name}}
+{{if .TakesValue}}                if not set -q pair[2]
+                    set pending {{q .Name}}
+                end
+{{end}}                continue
+{{end}}{{end}}        end
+        if string match -q -- '-*' "$word"
+            continue
+        end
+        switch "$node:$word"
+{{range .Nodes}}{{$id := .ID}}{{range .Commands}}            case '{{$id}}:{{.Name}}'
+                set node {{.ID}}
+{{if eq .ID 0}}                set topic 1
+{{end}}                continue
+{{end}}{{end}}        end
+{{range .Nodes}}{{if .NoInterspersed}}        if test $node = {{.ID}}
+            return
+        end
+{{end}}{{end}}    end
+    if test -z "$pending"; and string match -q -- '-*=*' "$cur"
+        set -l pair (string split -m1 = -- "$cur")
+        set prefix "$pair[1]="
+        switch "$node:$pair[1]"
+{{range .Nodes}}{{$id := .ID}}{{range .Flags}}{{if .TakesValue}}            case '{{$id}}:--{{.Name}}'{{if .Short}} '{{$id}}:-{{.Short}}'{{end}}
+                set pending {{q .Name}}
+{{end}}{{end}}{{end}}            case '*'
+                return
+        end
+    end
+    if test -n "$pending"
+        switch "$node:$pending"
+{{range .Nodes}}{{$id := .ID}}{{range .Flags}}{{if .Choices}}            case '{{$id}}:{{.Name}}'
+{{range .Choices}}                printf '%s%s\n' "$prefix" {{q .}}
+{{end}}{{end}}{{end}}{{end}}        end
+        return
+    end
+    switch $node
+{{range .Nodes}}        case {{.ID}}
+{{range .Commands}}            {{if eq .ID 0}}test $topic = 0; and {{end}}printf '%s\t%s\n' {{q .Name}} {{q .Description}}
+{{end}}            if test $topic = 0
+{{range .Flags}}                {{if not .Repeat}}if not contains -- {{q .Name}} $seen
+                    {{end}}printf '%s\t%s\n' '--{{.Name}}' {{q .Usage}}{{if .Short}} '-{{.Short}}' {{q .Usage}}{{end}}
+{{if not .Repeat}}                end
+{{end}}{{end}}            end
+{{end}}    end
+end
+complete -c {{q .Name}} -f -a '({{.Function}})'

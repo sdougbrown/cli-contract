@@ -1,6 +1,7 @@
 // Command cli-contract checks a CLI against the cli-contract specification.
 //
 //	cli-contract check <target...> [--schema-file <path>]
+//	cli-contract completion <shell> [target...] [--schema-file <path>]
 //	cli-contract schema
 //
 // The checker reads the target's schema document, derives the cases the
@@ -20,6 +21,7 @@ import (
 
 	"github.com/sdougbrown/cli-contract"
 	"github.com/sdougbrown/cli-contract/internal/check"
+	"github.com/sdougbrown/cli-contract/internal/completion"
 	"github.com/sdougbrown/cli-contract/internal/envelope"
 )
 
@@ -93,6 +95,10 @@ func classifyCheckError(err error) error {
 
 func app() *clicontract.App {
 	var self *clicontract.App
+	schemaFlags := []clicontract.Flag{
+		{Name: "schema-file", Kind: clicontract.String, Usage: "read the schema document from a file instead of running the target's schema command"},
+		{Name: "schema-command", Kind: clicontract.String, Usage: "command that prints the schema document", Default: "schema"},
+	}
 	self = &clicontract.App{
 		Name:      "cli-contract",
 		Version:   version,
@@ -102,11 +108,8 @@ func app() *clicontract.App {
 				Name:        "check",
 				Short:       "run the conformance cases a CLI's schema document implies",
 				Positionals: []clicontract.Positional{{Name: "TARGET", Required: true, Variadic: true}},
-				Flags: []clicontract.Flag{
-					{Name: "schema-file", Kind: clicontract.String, Usage: "read the schema document from a file instead of running the target's schema command"},
-					{Name: "schema-command", Kind: clicontract.String, Usage: "command that prints the schema document", Default: "schema"},
-				},
-				Output: clicontract.Output{Mode: clicontract.OutputJSON, SuccessExitCodes: []int{0}},
+				Flags:       schemaFlags,
+				Output:      clicontract.Output{Mode: clicontract.OutputJSON, SuccessExitCodes: []int{0}},
 				Handle: func(ctx context.Context, inv clicontract.Invocation, _ io.Writer) (any, error) {
 					target := inv.Args
 					doc, err := check.LoadDocument(ctx, target, inv.Flags["schema-file"], inv.Flags["schema-command"])
@@ -123,6 +126,32 @@ func app() *clicontract.App {
 						OK:     check.AllOK(results),
 						Cases:  results,
 					}, nil
+				},
+			},
+			{
+				Name:        "completion",
+				Short:       "generate static shell completions for bash, zsh or fish",
+				Positionals: []clicontract.Positional{{Name: "SHELL", Required: true}, {Name: "TARGET", Variadic: true}},
+				Flags:       append(schemaFlags, clicontract.Flag{Name: "name", Kind: clicontract.String, Usage: "executable name to complete (default: schema name)"}),
+				Output:      clicontract.Output{Mode: clicontract.OutputRaw, SuccessExitCodes: []int{0}},
+				Raw: func(ctx context.Context, inv clicontract.Invocation, stdout io.Writer) error {
+					shell := inv.Args[0]
+					if shell != "bash" && shell != "zsh" && shell != "fish" {
+						return clicontract.UsageErrorf("unsupported shell %q: choose bash, zsh or fish", shell)
+					}
+					if len(inv.Args) == 1 && inv.Flags["schema-file"] == "" {
+						return clicontract.UsageErrorf("provide a target or --schema-file")
+					}
+					doc, err := check.LoadDocument(ctx, inv.Args[1:], inv.Flags["schema-file"], inv.Flags["schema-command"])
+					if err != nil {
+						return classifyCheckError(err)
+					}
+					body, err := completion.Generate(doc, shell, inv.Flags["name"])
+					if err != nil {
+						return clicontract.UsageErrorf("%v", err)
+					}
+					_, err = io.WriteString(stdout, body)
+					return err
 				},
 			},
 			{
