@@ -1,0 +1,40 @@
+namespace cli_contract
+
+@derive(std.Show)
+pub struct Error {
+    pub message: str
+}
+
+pub struct App {
+    priv document: std.json.Value
+    pub bare_help: bool
+}
+
+priv fn get(v: std.json.Value, key: str) -> std.json.Value {
+    umpire.value_get(v, key) ?? .Null
+}
+
+priv fn text(v: std.json.Value, key: str) -> str {
+    umpire.value_as_str(get(v, key)) ?? ""
+}
+
+priv fn yes(v: std.json.Value, key: str) -> bool {
+    umpire.value_as_bool(get(v, key)) ?? false
+}
+
+priv fn entries(v: std.json.Value) -> Vec<(str, std.json.Value)> {
+    umpire.value_entries(v) ?? []
+}
+
+priv fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    umpire.value_items(v) ?? []
+}
+
+pub fn App.schema_document(app: App) -> std.json.Value {
+    app.document.clone()
+}
+
+test "read a declaration" {
+    let doc = std.json.Value.parse(r#"{"name":"demo"}"#) ?? .Null
+    assert text(doc, "name") == "demo"
+}

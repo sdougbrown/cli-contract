@@ -1,0 +1,19 @@
+namespace demo
+
+pub fn main() -> u8 needs { std.sys.Host } fails { std.sys.IoError, cli_contract.Error } {
+    let app = cli_contract.App.from_json(r#"{
+        "name":"demo", "version":"1.0",
+        "commands": {
+            "schema":{"short":"Describe demo"},
+            "echo":{"short":"Echo a word","positionals":[{"name":"WORD","required":true}]}
+        }
+    }"#)?
+    let result = app.run(std.os.args()) { inv =>
+        if inv.path[0] == "schema" {
+            cli_contract.Output.json(app.schema_document())
+        } else {
+            cli_contract.Output.json(.Str { value: inv.args[0].clone() })
+        }
+    }
+    result.write()?
+}

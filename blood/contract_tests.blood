@@ -1,0 +1,35 @@
+namespace cli_contract
+
+priv fn result(inv: Invocation) -> Output {
+    Output.json(umpire.lookup_value(inv.values, "tag"))
+}
+
+test "bare help is opt-in and absent from the document" {
+    let .Ok(app) = try App.from_json(r#"{"name":"tool","commands":{"go":{"short":"go"}}}"#) else {
+        assert false
+        return
+    }
+    assert app.run([], result).code == 2
+    let before = app.schema_document()
+    app.bare_help = true
+    assert app.run([], result).stdout == app.run(["help"], result).stdout
+    assert umpire.json_eq(before, app.schema_document())
+}
+
+test "repeat, required common flag and per-run defaults" {
+    let .Ok(app) = try App.from_json(r#"{
+        "name":"tool", "common_flags":{"profile":{"kind":"string","usage":"profile","required":true,"default":"dev"}},
+        "commands":{"go":{"short":"go","flags":{"tag":{"kind":"repeat","short":"t","usage":"label","default":["base"]}}}}
+    }"#) else {
+        assert false
+        return
+    }
+    assert app.run(["go"], result).code == 2
+    assert app.run(["go", "--profile=dev", "--tag=a", "-tb"], result).stdout == "[\"a\",\"b\"]\n"
+    assert app.run(["--profile", "dev", "go"], result).stdout == "[\"base\"]\n"
+}
+
+test "invalid flag defaults fail before dispatch" {
+    assert (try App.from_json(r#"{"commands":{"run":{"short":"run","flags":{"n":{"kind":"duration_ms","default":9223372036855,"usage":"time"}}}}}"#)).is_err()
+    assert (try App.from_json(r#"{"commands":{"run":{"short":"run","flags":{"n":{"kind":"bool","default":"true","usage":"switch"}}}}}"#)).is_err()
+}

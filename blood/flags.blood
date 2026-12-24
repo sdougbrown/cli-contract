@@ -1,0 +1,93 @@
+namespace cli_contract
+
+priv fn merge_flags(parent: std.json.Value, local: std.json.Value) -> std.json.Value {
+    let combined = entries(local)
+    let inherited = entries(parent)
+    for i in 0..inherited.len() {
+        if umpire.value_get(local, inherited[i].0).is_none() {
+            combined.push(inherited[i].clone())
+        }
+    }
+    umpire.make_object(combined)
+}
+
+priv fn short_name(flags: std.json.Value, letter: str) -> str {
+    let all = entries(flags)
+    for i in 0..all.len() {
+        if text(all[i].1, "short") == letter { return all[i].0.clone() }
+    }
+    ""
+}
+
+priv fn typed(kind: str, raw: str) -> std.json.Value fails { Error } {
+    if kind == "bool" {
+        let truth: Vec<str> = ["true", "True", "TRUE", "t", "T", "1"]
+        let falsity: Vec<str> = ["false", "False", "FALSE", "f", "F", "0"]
+        if truth.contains(raw) { return .Bool { value: true } }
+        if falsity.contains(raw) { return .Bool { value: false } }
+    } else if kind == "integer" || kind == "duration_ms" {
+        let number: Option<i64> = try std.num.parse_i64(raw)
+        if number is .Some(n) {
+            if kind == "integer" || (n >= -9223372036854 && n <= 9223372036854) {
+                return std.json.Value.from_i64(n)
+            }
+        }
+    } else if kind == "string" {
+        return .Str { value: raw.clone() }
+    } else if kind == "duration" {
+        return .Str { value: duration(raw)? }
+    }
+    fail Error { message: "invalid $kind: $raw" }
+}
+
+priv fn flag(flags: std.json.Value, argv: Vec<str>, at: u64, mut inv: Invocation) -> u64 fails { Error } {
+    let token = argv[at].clone()
+    let long = token.starts_with("--")
+    let start: u64 = if long { 2 } else { 1 }
+    let end = token.find("=") ?? token.len()
+    let word = token[start..end].clone()
+    let names: Vec<str> = []
+    let split = end
+    if !long {
+        for i in start..end {
+            if token.byte(i) > 127 { fail Error { message: "invalid shorthand" } }
+            let name = short_name(flags, token[i..i + 1])
+            if name.is_empty() {
+                names.clear()
+                break
+            }
+            let takes_value = text(get(flags, name), "kind") != "bool"
+            names.push(name)
+            if takes_value {
+                split = i + 1
+                break
+            }
+        }
+    }
+    if names.is_empty() { names.push(word) }
+    let next = at + 1
+    for i in 0..names.len() {
+        let key = names[i].clone()
+        let .Some(def) = umpire.value_get(flags, key) else {
+            fail Error { message: "unknown flag $token" }
+        }
+        let kind = text(def, "kind")
+        let raw: str = "true"
+        if i + 1 == names.len() && split < token.len() {
+            let offset = if split == end { split + 1 } else { split }
+            raw = token[offset..token.len()].clone()
+        } else if kind != "bool" {
+            if next == argv.len() { fail Error { message: "missing value for --$key" } }
+            raw = argv[next].clone()
+            next += 1
+        }
+        let value: std.json.Value = if kind == "repeat" {
+            let prior = items(umpire.lookup_value(inv.values, key))
+            prior.push(.Str { value: raw })
+            umpire.make_list(prior)
+        } else { typed(kind, raw)? }
+        inv.supplied.insert(key.clone(), .Bool { value: true })
+        inv.values.insert(key, value)
+    }
+    next
+}

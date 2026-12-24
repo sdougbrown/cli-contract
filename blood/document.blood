@@ -1,0 +1,135 @@
+namespace cli_contract
+
+priv fn properties(v: std.json.Value, skip: Vec<str>) -> Vec<(str, std.json.Value)> {
+    let result: Vec<(str, std.json.Value)> = []
+    let fields = entries(v)
+    for i in 0..fields.len() {
+        if !skip.contains(fields[i].0) {
+            result.push(fields[i].clone())
+        }
+    }
+    result
+}
+
+priv fn render_flags(flags: std.json.Value) -> std.json.Value fails { Error } {
+    let result = std.json.object()
+    let all = entries(flags)
+    for i in 0..all.len() {
+        let key = all[i].0.clone()
+        let def = all[i].1.clone()
+        let kind = text(def, "kind")
+        let value = get(def, "default")
+        if key.is_empty() || key == "@invocation" || !get(def, "usage").is_str() {
+            fail Error { message: "invalid flag: $key" }
+        }
+        let normalized = if kind == "repeat" {
+            let .Some(values) = umpire.value_items(value) else { fail Error { message: "expected list for $key" } }
+            for j in 0..values.len() {
+                if !values[j].is_str() { fail Error { message: "expected strings for $key" } }
+            }
+            value.clone()
+        } else if kind == "string" || kind == "duration" {
+            let .Some(raw) = umpire.value_as_str(value) else { fail Error { message: "expected string for $key" } }
+            typed(kind, raw)?
+        } else if kind == "bool" && value.is_bool() { value.clone() }
+        else if kind == "duration_ms" || kind == "integer" { typed(kind, value.encode())? }
+        else { fail Error { message: "invalid kind or default for $key" } }
+        let fields = properties(def, ["default"])
+        fields.push(("default", normalized))
+        result.push(key, umpire.make_object(fields))
+    }
+    result.finish()
+}
+
+priv fn render_commands(commands: std.json.Value, inherited: std.json.Value, common: std.json.Value) -> std.json.Value fails { Error } {
+    let out = std.json.object()
+    let all = entries(commands)
+    if all.is_empty() { fail Error { message: "expected commands" } }
+    for i in 0..all.len() {
+        let name = all[i].0.clone()
+        let cmd = all[i].1.clone()
+        if name.is_empty() || !get(cmd, "short").is_str() { fail Error { message: "invalid command $name" } }
+        let props = properties(cmd, ["use", "url_positional", "subcommands", "flags"])
+        let local = render_flags(get(cmd, "flags"))?
+        let flags = merge_flags(inherited, local)
+        let surface = entries(flags)
+        let seen: Vec<str> = ["h"]
+        for k in 0..surface.len() {
+            let key = surface[k].0.clone()
+            let short = text(surface[k].1, "short")
+            if !short.is_empty() {
+                if short.len() != 1 || seen.contains(short) { fail Error { message: "invalid shorthand $short" } }
+                seen.push(short)
+            }
+            if umpire.value_get(local, key).is_some() && umpire.value_get(inherited, key).is_some() {
+                if umpire.value_get(common, key).is_some() || text(get(inherited, key), "kind") != text(surface[k].1, "kind") {
+                    fail Error { message: "invalid shadow of $key" }
+                }
+            }
+        }
+        if !entries(local).is_empty() { props.push(("flags", local)) }
+        if !items(get(cmd, "input_rules")).is_empty() {
+            let _checked = compile_rules(cmd, flags) catch { umpire.Error { message } => fail Error { message } }
+        }
+        if umpire.value_get(cmd, "output") is .Some(output) {
+            let modes: Vec<str> = ["json", "raw", "none"]
+            if !modes.contains(text(output, "mode")) || items(get(output, "success_exit_codes")).is_empty() {
+                fail Error { message: "invalid output for $name" }
+            }
+        }
+        let args = items(get(cmd, "positionals"))
+        let synopsis = name.clone()
+        let optional = false
+        for j in 0..args.len() {
+            let label = text(args[j], "name")
+            let variadic = yes(args[j], "variadic")
+            let required = yes(args[j], "required")
+            if label.is_empty() || (optional && required) || (variadic && j + 1 != args.len()) {
+                fail Error { message: "invalid positionals for $name" }
+            }
+            optional = !required
+            let suffix = if variadic { "..." } else { "" }
+            if required { synopsis.push(" <$label>$suffix") }
+            else { synopsis.push(" [$label$suffix]") }
+        }
+        let url = args.len() == 1 && yes(args[0], "required")
+        props.push(("use", .Str { value: synopsis }))
+        props.push(("url_positional", .Bool { value: url }))
+        if umpire.value_get(cmd, "subcommands").is_some() {
+            if !args.is_empty() || yes(cmd, "no_interspersed") || umpire.value_get(cmd, "output").is_some() || !items(get(cmd, "input_rules")).is_empty() || !items(get(cmd, "availability")).is_empty() {
+                fail Error { message: "leaf options on group $name" }
+            }
+            props.push(("subcommands", render_commands(get(cmd, "subcommands"), flags, common)?))
+        }
+        out.push(name, umpire.make_object(props))
+    }
+    out.finish()
+}
+
+pub fn App.new(declaration: std.json.Value) -> App fails { Error } {
+    let props = properties(declaration, ["schema", "commands", "signals", "common_flags"])
+    props.push(("schema", .Str { value: "cli-contract/cli-schema/v1" }))
+    let common = render_flags(get(declaration, "common_flags"))?
+    props.push(("commands", render_commands(get(declaration, "commands"), common, common)?))
+    if !entries(common).is_empty() { props.push(("common_flags", common)) }
+    if !yes(declaration, "handler_owned_signals") {
+        let signals = std.json.object()
+        signals.push("SIGINT", std.json.Value.from_i64(130))
+        signals.push("SIGTERM", std.json.Value.from_i64(143))
+        props.push(("signals", signals.finish()))
+    }
+    App { document: umpire.make_object(props), bare_help: false }
+}
+
+pub fn App.from_json(source: str) -> App fails { Error } {
+    let doc = std.json.Value.parse(source) ?? .Null
+    App.new(doc)?
+}
+
+test "render required variadic" {
+    let .Ok(app) = try App.from_json(r#"{"name":"demo","commands":{"send":{"short":"send","positionals":[{"name":"X","required":true,"variadic":true}]}}}"#) else {
+        assert false
+        return
+    }
+    assert text(get(get(app.schema_document(), "commands"), "send"), "use") == "send <X>..."
+}

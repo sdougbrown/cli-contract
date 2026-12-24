@@ -242,6 +242,26 @@ func walkLeaves(commands map[string]CommandSchema, prefix string, visit func(pat
 
 // TestConformanceFixtures runs every fixture in the published index.
 func TestConformanceFixtures(t *testing.T) {
+	forEachFixture(t, func(t *testing.T, fixture conformanceFixture) {
+		doc, err := ParseSchemaDocument(fixture.Document)
+		if err != nil {
+			t.Fatalf("parse fixture document: %v", err)
+		}
+		app, err := doc.App(conformanceHandlers(doc))
+		if err != nil {
+			t.Fatalf("build fixture app: %v", err)
+		}
+		modes := conformanceModes(doc)
+		for _, c := range fixture.Cases {
+			t.Run(c.ID, func(t *testing.T) {
+				runConformanceCase(t, app, modes, c)
+			})
+		}
+	})
+}
+
+func forEachFixture(t *testing.T, run func(*testing.T, conformanceFixture)) {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join("spec", "index.json"))
 	if err != nil {
 		t.Fatalf("read spec index: %v", err)
@@ -278,20 +298,7 @@ func TestConformanceFixtures(t *testing.T) {
 			if err := validateDocument(t, fixture.Document); err != nil {
 				t.Fatalf("fixture document does not satisfy the spec:\n%v", err)
 			}
-			doc, err := ParseSchemaDocument(fixture.Document)
-			if err != nil {
-				t.Fatalf("parse fixture document: %v", err)
-			}
-			app, err := doc.App(conformanceHandlers(doc))
-			if err != nil {
-				t.Fatalf("build fixture app: %v", err)
-			}
-			modes := conformanceModes(doc)
-			for _, c := range fixture.Cases {
-				t.Run(c.ID, func(t *testing.T) {
-					runConformanceCase(t, app, modes, c)
-				})
-			}
+			run(t, fixture)
 		})
 	}
 }

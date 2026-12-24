@@ -1,0 +1,53 @@
+namespace fixture
+
+// Only the test executable raises signals. The SDK leaves POSIX dispositions alone.
+pub extern service Signals {
+    fn raise_signal(sig: i32) -> i32 = "raise"
+    fn install(sig: i32, handler: u64) -> u64 = "signal"
+}
+
+priv fn echo(inv: cli_contract.Invocation) -> cli_contract.Output {
+    if inv.mode == "raw" { return cli_contract.Output { code: 0, stdout: "fixture raw output\n", stderr: "" } }
+    if inv.mode == "none" { return cli_contract.Output { code: 0, stdout: "", stderr: "" } }
+    let body = std.json.object()
+    let strings = std.json.object()
+    let bools = std.json.object()
+    let numbers = std.json.object()
+    let supplied = std.json.object()
+    inv.values.for_each { key, value =>
+        match value {
+            .Bool { .. } => bools.push(key.clone(), value.clone()),
+            .Number { .. } => numbers.push(key.clone(), value.clone()),
+            _ => strings.push(key.clone(), value.clone()),
+        }
+    }
+    inv.supplied.for_each { key, value => supplied.push(key.clone(), value.clone()) }
+    body.push("flags", strings.finish())
+    body.push("ints", numbers.finish())
+    body.push("bools", bools.finish())
+    body.push("supplied", supplied.finish())
+    body.push("args", std.json.Value.parse(std.json.encode(inv.args)) ?? .Null)
+    body.push("path", std.json.Value.parse(std.json.encode(inv.path)) ?? .Null)
+    cli_contract.Output.json(body.finish())
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, cli_contract.Error } {
+    provide { std.sys.Host, Signals } { run_fixture()? }
+}
+
+priv fn run_fixture() -> u8 needs { std.sys.Host, Signals } fails { std.sys.IoError, cli_contract.Error } {
+    let args = std.os.args()
+    if args.len() < 2 { return 1 }
+    let app = cli_contract.App.from_json(args[0])?
+    let doc = app.schema_document()
+    if args[1] == "document" { return cli_contract.Output.json(doc).write()? }
+    let out = app.run(args.slice(2, args.len())) { inv => echo(inv) }
+    if !args[1].is_empty() && out.code == 0 {
+        let sig: i32 = if args[1] == "SIGINT" { 2 } else { 15 }
+        if doc.get_view("handler_owned_signals") is .Some(value) {
+            if value.as_bool() ?? false { let _previous = Signals.install(sig, 1) }
+        }
+        if Signals.raise_signal(sig) != 0 { return 1 }
+    }
+    out.write()?
+}

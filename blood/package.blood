@@ -1,0 +1,5 @@
+Package {
+    name: "cli_contract"
+    version: "0.1.0"
+    deps: [Dep { name: "umpire", source: .Git { url: "https://github.com/umpire-tools/umpire-blood.git", tag: "v0.0.1" } }]
+}

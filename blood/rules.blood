@@ -1,0 +1,51 @@
+namespace cli_contract
+
+priv fn compile_rules(cmd: std.json.Value, flags: std.json.Value) -> umpire.Engine fails { umpire.Error } {
+    let fields = std.json.object()
+    let all = entries(flags)
+    fields.push("@invocation", std.json.object().finish())
+    for i in 0..all.len() {
+        fields.push(all[i].0.clone(), std.json.object().finish())
+    }
+    let rules = items(get(cmd, "input_rules"))
+    let compiled: Vec<std.json.Value> = []
+    for i in 0..rules.len() {
+        let kind = text(rules[i], "type")
+        if (kind == "requires" || kind == "enabledWhen") && text(rules[i], "field").is_empty() {
+            let parts = entries(rules[i])
+            parts.push(("field", .Str { value: "@invocation" }))
+            compiled.push(umpire.make_object(parts))
+        } else { compiled.push(rules[i].clone()) }
+    }
+    let schema = std.json.object()
+    schema.push("version", std.json.Value.from_i64(1))
+    schema.push("fields", fields.finish())
+    schema.push("rules", umpire.make_list(compiled))
+    let model = umpire.schema_from_value(schema.finish())?
+    umpire.Engine.from_schema(model)?
+}
+
+priv fn enforce(cmd: std.json.Value, flags: std.json.Value, inv: Invocation) fails { Error } {
+    if items(get(cmd, "input_rules")).is_empty() { return }
+    let engine = compile_rules(cmd, flags) catch { umpire.Error { message } => fail Error { message } }
+    let status = engine.check(inv.values, std.OrderedMap.new(), .None) catch { umpire.Error { message } => fail Error { message } }
+    let names: Vec<str> = ["@invocation"]
+    let all = entries(flags)
+    for i in 0..all.len() {
+        if inv.supplied.get_cloned(all[i].0).is_some() { names.push(all[i].0.clone()) }
+    }
+    for i in 0..names.len() {
+        if status.get_cloned(names[i]) is .Some(state) {
+            if !state.enabled { fail Error { message: state.reason ?? "invalid input" } }
+        }
+    }
+}
+
+test "explicit values reach the handler" {
+    let .Ok(app) = try App.from_json(r#"{"name":"demo","commands":{"run":{"short":"run","flags":{"count":{"kind":"integer","usage":"count","default":3}}}}}"#) else {
+        assert false
+        return
+    }
+    let result = app.run(["run", "-count=4"]) { inv => Output.json(umpire.lookup_value(inv.values, "count")) }
+    assert result.stdout == "4\n"
+}

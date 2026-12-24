@@ -1,7 +1,20 @@
 .PHONY: test verify vet test-go conformance conformance-go
 
-test: test-go test-python test-typescript
-conformance: conformance-go conformance-python conformance-typescript
+test: test-go test-python test-typescript test-blood
+conformance: conformance-go conformance-python conformance-typescript conformance-blood
+
+.PHONY: test-blood conformance-blood
+test-blood: conformance-blood
+	blood test
+	blood check
+	blood lint
+	blood build demo.main --dev -o examples/blood/demo
+	go run ./cmd/cli-contract check ./examples/blood/demo
+
+conformance-blood:
+	blood pkg fetch
+	blood build fixture.main --dev -o examples/blood/fixture
+	go test -count=1 -tags blood . -run '^TestBloodConformance$$'
 
 .PHONY: test-typescript conformance-typescript
 test-typescript:
