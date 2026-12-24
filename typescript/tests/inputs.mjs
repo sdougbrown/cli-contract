@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defineApp } from "../dist/index.js";
+test("invalid JSON results fail instead of silently writing null", async () => {
+  for (const value of [{ n: NaN }, Infinity, 1n]) {
+    const app = defineApp({
+      name: "demo",
+      commands: { run: { short: "run", handle: () => value } },
+    });
+    assert.equal(await app.run(["run"]), 1);
+  }
+});
 function wait(kind, value) {
   return defineApp({
     name: "demo",

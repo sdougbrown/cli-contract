@@ -38,7 +38,7 @@ function build(commands) {
           : {
               ...cmd,
               handle:
-                cmd.output.mode === "json"
+                (cmd.output?.mode ?? "json") === "json"
                   ? echo
                   : () => "fixture raw output\n",
             },

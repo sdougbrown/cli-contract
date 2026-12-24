@@ -321,7 +321,21 @@ export function defineApp(app: App) {
     const { code, value } = adapter(result, error);
     switch (node.command.output?.mode ?? "json") {
       case "json":
-        console.log(JSON.stringify(value ?? null));
+        try {
+          const json = JSON.stringify(value ?? null, (_, item) => {
+            if (typeof item === "number" && !Number.isFinite(item))
+              throw Error("non-finite number");
+            return item;
+          });
+          if (json === undefined) throw Error("not a JSON value");
+          console.log(json);
+        } catch (e) {
+          console.error(
+            "cannot write JSON output:",
+            e instanceof Error ? e.message : String(e),
+          );
+          return 1;
+        }
         break;
       case "raw":
         process.stdout.write(error ? error.message : String(value));
