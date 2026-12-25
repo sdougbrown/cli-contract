@@ -271,13 +271,11 @@ func (exec *execution) diagCommand() string {
 	return exec.app.pathOf(exec.failCmd)
 }
 
-// Parse parses argv (without the program name) without running anything:
-// it validates the declaration like Run, executes the tree in parse-only
-// mode, so flags and positionals are validated by the same Args functions
-// dispatch uses, and returns the captured Invocation. Commands that
-// produce no Invocation (help paths, raw-output commands) return a caller
-// error, matching Run's no-envelope behavior for them. Nil argv is the
-// process's own arguments, as in Run.
+// Parse validates the declaration, flags, and positionals as Run does, but
+// returns the captured Invocation without calling a handler. This includes
+// raw-output commands. Help requests produce no Invocation and return a
+// UsageError. Pass argv without the program name, or nil to use the process's
+// own arguments.
 func Parse(app *App, argv []string) (Invocation, error) {
 	exec := &execution{app: app, adapter: nil}
 	if err := app.execute(exec, false, argv, io.Discard, io.Discard, context.Background()); err != nil {
