@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sdougbrown/cli-contract"
@@ -130,6 +131,29 @@ func writeTargetDocument(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return doc
+}
+
+func TestCompletion(t *testing.T) {
+	bin := buildChecker(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"bash", bin}, "complete -F"},
+		{[]string{"fish", "--schema-command", "dump-schema", buildFixture(t)}, "complete -c"},
+		{[]string{"zsh", "--schema-file", writeTargetDocument(t), "--name", "alias-cli"}, "#compdef alias-cli"},
+	} {
+		code, out := runCheckerRaw(t, bin, append([]string{"completion"}, tc.args...)...)
+		if code != 0 || !strings.Contains(string(out), tc.want) {
+			t.Fatalf("%v: exit %d: %s", tc.args, code, out)
+		}
+	}
+	for _, args := range [][]string{{"bad", bin}, {"bash"}, {"fish", "--name", "bad;name", bin}} {
+		code, out := runCheckerRaw(t, bin, append([]string{"completion"}, args...)...)
+		if code != 2 || !json.Valid(out) {
+			t.Errorf("%v: exit %d: %s", args, code, out)
+		}
+	}
 }
 
 // TestAdapterErrorCodes pins the full failure envelope the checker writes,
