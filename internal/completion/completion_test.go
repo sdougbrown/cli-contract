@@ -69,6 +69,9 @@ func TestShells(t *testing.T) {
 			switch shell {
 			case "fish":
 				out := run("--no-config", "-c", `source ./_tool; complete -C 'tool store send --'`)
+				if !strings.Contains(out, `user's [mode]: \ $(touch INJECTED)`) {
+					t.Errorf("fish changed the literal flag description: %q", out)
+				}
 				for _, flag := range []string{"--mode", "--verbose", "--format"} {
 					if !strings.Contains(out, flag+"\t") {
 						t.Errorf("missing %s: %q", flag, out)

@@ -136,8 +136,8 @@ func app() *clicontract.App {
 				Output:      clicontract.Output{Mode: clicontract.OutputRaw, SuccessExitCodes: []int{0}},
 				Raw: func(ctx context.Context, inv clicontract.Invocation, stdout io.Writer) error {
 					shell := inv.Args[0]
-					if shell != "bash" && shell != "zsh" && shell != "fish" {
-						return clicontract.UsageErrorf("unsupported shell %q: choose bash, zsh or fish", shell)
+					if err := completion.ValidateShell(shell); err != nil {
+						return classifyCheckError(err)
 					}
 					if len(inv.Args) == 1 && inv.Flags["schema-file"] == "" {
 						return clicontract.UsageErrorf("provide a target or --schema-file")

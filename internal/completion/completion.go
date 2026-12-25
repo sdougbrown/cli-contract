@@ -50,14 +50,14 @@ type script struct {
 func choices(name string, rules []cc.Rule) []string {
 	for _, r := range rules {
 		e := r.When
-		if r.Field != name || (r.Type != "requires" && r.Type != "enabledWhen") || e == nil || e.Field != name {
+		if r.Field != name || (r.Type != cc.RuleRequires && r.Type != cc.RuleEnabledWhen) || e == nil || e.Field != name {
 			continue
 		}
 		values := e.Values
 		switch e.Op {
-		case "eq":
+		case cc.OpEq:
 			values = []any{e.Value}
-		case "in":
+		case cc.OpIn:
 		default:
 			continue
 		}
@@ -111,7 +111,19 @@ func (s *script) add(cmd cc.CommandSchema, inherited map[string]cc.FlagSchema) (
 	return n.ID, nil
 }
 
+var templates = map[string]string{"bash": sh, "zsh": sh, "fish": fish}
+
+func ValidateShell(shell string) error {
+	if _, ok := templates[shell]; !ok {
+		return fmt.Errorf("unsupported shell %q: choose %s", shell, strings.Join(slices.Sorted(maps.Keys(templates)), ", "))
+	}
+	return nil
+}
+
 func Generate(doc *cc.SchemaDocument, shell, name string) (string, error) {
+	if err := ValidateShell(shell); err != nil {
+		return "", err
+	}
 	if name == "" {
 		name = doc.Name
 	}
@@ -126,14 +138,7 @@ func Generate(doc *cc.SchemaDocument, shell, name string) (string, error) {
 	if _, exists := doc.CommonFlags["version"]; doc.Version != "" && !exists {
 		s.Nodes[0].Flags = append(s.Nodes[0].Flags, option{Name: "version", Usage: "Show version"})
 	}
-	source := sh
-	switch shell {
-	case "fish":
-		source = fish
-	case "bash", "zsh":
-	default:
-		return "", fmt.Errorf("unsupported shell %q: choose bash, zsh or fish", shell)
-	}
+	source := templates[shell]
 	quote := func(v string) string {
 		v = strings.Map(func(r rune) rune {
 			if unicode.IsControl(r) {
