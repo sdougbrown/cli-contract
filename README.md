@@ -27,15 +27,20 @@ Generate a script once from any CLI that prints a v1 document. Pressing Tab
 uses only shell builtins. Regenerate the script when the CLI changes.
 
 ```sh
-go install github.com/sdougbrown/cli-contract/cmd/cli-contract@main
-cli-contract completion bash mycli > mycli.bash && source mycli.bash
-cli-contract completion zsh mycli > _mycli
+go install github.com/sdougbrown/cli-contract/cmd/cli-contract@latest
+
+# Bash (auto-loaded by bash-completion, or source from .bashrc)
+mkdir -p ~/.local/share/bash-completion/completions
+cli-contract completion bash mycli > ~/.local/share/bash-completion/completions/mycli
+
+# Zsh (add fpath=(~/.local/share/zsh/site-functions $fpath) before compinit)
+mkdir -p ~/.local/share/zsh/site-functions
+cli-contract completion zsh mycli > ~/.local/share/zsh/site-functions/_mycli
+
+# Fish
+mkdir -p ~/.config/fish/completions
 cli-contract completion fish mycli > ~/.config/fish/completions/mycli.fish
 ```
-
-For Zsh, put `_mycli` in a directory on `fpath` before running `compinit`.
-For Fish, create `~/.config/fish/completions` first. For Bash, source the
-saved file from `.bashrc` to keep it across sessions.
 
 Use `--schema-command describe` if the CLI uses `describe` instead of `schema`.
 For an interpreter command, pass the full invocation, for example
@@ -44,6 +49,10 @@ result for a wrapper named `demo`, not for every Python program.
 To generate without running the target, use
 `cli-contract completion bash --schema-file doc.json --name mycli`.
 The executable name defaults to the document's `name`.
+
+If you manage agent CLIs with [botfiles](https://github.com/sdougbrown/botfiles),
+a `[workstation]` `post_install` hook can regenerate completions for every
+`cli-contract` tool into the same user directories on each `botfiles install`.
 
 ## Compatibility
 
